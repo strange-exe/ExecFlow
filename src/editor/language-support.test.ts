@@ -3,9 +3,10 @@ import { ensureSyntaxTree, foldable, getIndentation, indentUnit, language, synta
 import { EditorState, type Extension, type Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { beforeAll, describe, expect, it } from "vitest";
+import { libraryContext } from "./completion-context";
 import { loadCompletionCode } from "./completion-loader";
 import { fileConf, fileExtensions } from "./extensions";
-import { C_KEYWORDS, CPP_KEYWORDS, PYTHON_KEYWORDS, PYTHON_WORDS } from "./keyword-completion";
+import { C_KEYWORDS, CPP20_KEYWORDS, CPP_KEYWORDS, PYTHON_KEYWORDS, PYTHON_WORDS } from "./keyword-completion";
 import { languageForPath, languageSupport } from "./language-support";
 import { loadLibrary } from "./library-data";
 import { parsed } from "./test-languages";
@@ -227,12 +228,49 @@ describe("C and C++ keywords in the right places only", () => {
   });
 });
 
-describe("keyword lists for our clang 8.0.1", () => {
-  it("leaves out the C++20 words clang 8 rejects or doesn't support with our options", () => {
-    for (const word of ["consteval", "constinit", "co_await", "co_return", "co_yield", "concept", "requires", "char8_t"]) {
-      expect(CPP_KEYWORDS, word).not.toContain(word);
-    }
+describe("keyword lists for our clang 22", () => {
+  const CPP20_WORDS = ["consteval", "constinit", "co_await", "co_return", "co_yield", "concept", "requires", "char8_t"];
+  /** The keywords offered in a C++ file's main while Settings build C++ as `cpp` (none given: no app context). */
+  async function cppKeywordOptions(cpp?: string): Promise<Completion[]> {
+    const code = "int main() {\n  \n}";
+    const context = cpp === undefined ? [] : libraryContext.of({ files: () => [], standards: () => ({ c: "c17", cpp }) });
+    return optionsAt(stateFor("main.cpp", code, context), 15);
+  }
+
+  it("keeps the C++20 words out of the list every C++ standard shares", () => {
+    for (const word of CPP20_WORDS) expect(CPP_KEYWORDS, word).not.toContain(word);
     expect(CPP_KEYWORDS).toEqual(expect.arrayContaining(["constexpr", "nullptr", "static_assert", "decltype", "noexcept", "char16_t"]));
+    expect([...CPP20_KEYWORDS].sort()).toEqual([...CPP20_WORDS].sort());
+  });
+
+  it.each(["c++11", "c++14", "c++17", "c++1z", "gnu++17", "c++98", "c++03"])("-std=%s: no C++20 keyword, where each is still a plain name", async (std) => {
+    const labels = (await cppKeywordOptions(std)).map((o) => o.label);
+    for (const word of CPP20_WORDS) expect(labels, word).not.toContain(word);
+    expect(labels).toEqual(expect.arrayContaining(["class", "nullptr", "constexpr"]));
+  });
+
+  it.each(["c++20", "c++23", "c++2a", "c++2b", "gnu++20", "gnu++23"])("-std=%s: offers the C++20 keywords, each once and marked C++20", async (std) => {
+    const options = await cppKeywordOptions(std);
+    for (const word of CPP20_WORDS) {
+      const found = options.filter((o) => o.label === word);
+      expect(found.length, word).toBe(1);
+      expect(found[0].detail, word).toBe("C++20");
+      expect(found[0].type, word).toBe(word === "char8_t" ? "type" : "keyword");
+    }
+    expect(options.map((o) => o.label)).toEqual(expect.arrayContaining(["class", "nullptr", "constexpr"]));
+  });
+
+  it("offers no C++20 keyword before the app has said which standard, or for one it doesn't know", async () => {
+    for (const std of [undefined, "", "c++", "latest"]) {
+      const labels = (await cppKeywordOptions(std)).map((o) => o.label);
+      for (const word of CPP20_WORDS) expect(labels, `${std}: ${word}`).not.toContain(word);
+    }
+  });
+
+  it("never offers a C++20 keyword in a C file", async () => {
+    const context = libraryContext.of({ files: () => [], standards: () => ({ c: "c23", cpp: "c++23" }) });
+    const labels = await labelsAt(stateFor("main.c", "int main(void) {\n  \n}", context), 19);
+    for (const word of CPP20_WORDS) expect(labels, word).not.toContain(word);
   });
 
   it("says that C's bool, true and false need <stdbool.h>, and C++'s don't", async () => {

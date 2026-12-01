@@ -20,6 +20,7 @@ import {
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
+import { libraryContext } from "./completion-context";
 
 // ---------------------------------------------------------------- shared helpers
 
@@ -213,10 +214,8 @@ const C_DETAILS: Readonly<Record<string, string>> = { bool: "needs <stdbool.h>",
 const CPP_TYPES = ["bool", "char", "char16_t", "char32_t", "double", "float", "int", "long", "short", "signed", "unsigned", "void", "wchar_t", "auto"];
 
 /**
- * C++17 keywords, as our clang 8.0.1 accepts them. Left out: consteval and constinit (not keywords
- * before Clang 17 and 10), co_await, co_return and co_yield (only with -fcoroutines-ts, which the
- * build options can't pass), concept and requires (concepts arrived in Clang 10), and char8_t
- * (not in the default -std=c++17).
+ * The keywords every C++ standard Settings offer shares (C++11 to C++17; the build is clang 22).
+ * The words C++20 added are CPP20_KEYWORDS: before -std=c++20 each is still a plain name.
  */
 export const CPP_KEYWORDS: readonly string[] = [
   ...CPP_TYPES,
@@ -228,6 +227,23 @@ export const CPP_KEYWORDS: readonly string[] = [
   "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "using",
   "virtual", "volatile", "while", "xor", "xor_eq",
 ];
+
+const CPP20_TYPES = ["char8_t"];
+
+/** The keywords C++20 added (C++23 added none), offered only while the selected standard has them (isCxx20). */
+export const CPP20_KEYWORDS: readonly string[] = [
+  ...CPP20_TYPES, "concept", "consteval", "constinit", "co_await", "co_return", "co_yield", "requires",
+];
+
+/**
+ * Whether a -std value (Settings, src/runner/cpp-build.ts: c++20, gnu++23, the older spellings
+ * c++2a and c++2b) is C++20 or later. Anything else, an unknown value included, is not.
+ */
+export function isCxx20(std: string): boolean {
+  const year = /^(?:c|gnu)\+\+(\d[\da-z])$/.exec(std)?.[1];
+  // C++98 and C++03 are the only standards whose two digits don't sort by age.
+  return year !== undefined && year !== "98" && year !== "03" && year >= "20";
+}
 
 const CONSTANTS = new Set(["true", "false", "NULL", "nullptr"]);
 
@@ -329,8 +345,21 @@ export const CPP_SNIPPETS: readonly Completion[] = [
 /** C's keywords and snippets, where a keyword fits. */
 export const cKeywords: CompletionSource = wordSource(completeFromList([...options(C_KEYWORDS, C_TYPES, C_DETAILS), ...C_SNIPPETS]));
 
-/** C++'s keywords and snippets (headers too), where a keyword fits. */
-export const cppKeywords: CompletionSource = wordSource(completeFromList([...options(CPP_KEYWORDS, CPP_TYPES), ...CPP_SNIPPETS]));
+const cpp17List = completeFromList([...options(CPP_KEYWORDS, CPP_TYPES), ...CPP_SNIPPETS]);
+const cpp20List = completeFromList([
+  ...options(CPP_KEYWORDS, CPP_TYPES),
+  ...options(CPP20_KEYWORDS, CPP20_TYPES, Object.fromEntries(CPP20_KEYWORDS.map((word) => [word, "C++20"]))),
+  ...CPP_SNIPPETS,
+]);
+
+/**
+ * C++'s keywords and snippets (headers too), where a keyword fits. The C++20 words come with them
+ * while Settings build C++ as C++20 or later, read at each request so a change applies at once;
+ * without the app's context (completion-context.ts) the standard isn't known and they stay out.
+ */
+export const cppKeywords: CompletionSource = wordSource((context) =>
+  (isCxx20(context.state.facet(libraryContext)?.standards().cpp ?? "") ? cpp20List : cpp17List)(context),
+);
 
 const INCLUDE_LINES: Readonly<Record<CLang, readonly Completion[]>> = {
   c: [snippetCompletion("#include <stdio.h>", { label: "#include <stdio.h>", type: "keyword" })],
