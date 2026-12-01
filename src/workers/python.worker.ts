@@ -18,6 +18,7 @@ import { DownloadError, downloadRuntime, failureWords, missingFiles, PYTHON_CACH
 import { collectWritten, prepareRunFiles, writeWorkspace, type FsLike } from "../runner/python-files";
 import { RUNNER_PY } from "../runner/python-helper";
 import { canonicalName, importIndex, missingPackages, packageClosure, PYTHON_PACKAGES, type LockFile } from "../runner/python-packages";
+import { readSnapshot as readStoredSnapshot, saveSnapshot as storeSnapshot, SNAPSHOT_CACHE } from "../runner/python-snapshot";
 import { traceFromPython } from "../runner/run-trace";
 import type { RunTrace } from "../core/types";
 import { lockDown } from "./lockdown";
@@ -85,15 +86,17 @@ function writer(stream: Stream) {
 // compiled code of C extensions (numpy and pandas load .so side modules), so a snapshot taken after
 // loading them would point at functions that don't exist. It is therefore always taken before any
 // package loads ("stdlib" in the key), and packages load on top of the restored interpreter.
-const SNAPSHOT_CACHE = "codeeditor-python-snapshot";
+//
+// It is stored with its SHA-256 and checked against it on a page's first start; a copy that
+// doesn't match is dropped and Python starts the full way (python-snapshot.ts).
 /** Bump when loadPyodide's options change: os.environ and sys.path are frozen into a snapshot. */
 const SNAPSHOT_CONFIG = 1;
 const SNAPSHOT_KEY = `/python-snapshot/${__PYODIDE_DIR__}/stdlib/config-${SNAPSHOT_CONFIG}`;
 
-async function readSnapshot(): Promise<Uint8Array | null> {
+/** The stored snapshot (hashed first when `verify`), or null: none, damaged, or no cache to read. */
+async function readSnapshot(verify: boolean): Promise<Uint8Array | null> {
   try {
-    const hit = await (await cacheStorage!.open(SNAPSHOT_CACHE)).match(SNAPSHOT_KEY);
-    return hit ? new Uint8Array(await hit.arrayBuffer()) : null;
+    return await readStoredSnapshot(await cacheStorage!.open(SNAPSHOT_CACHE), SNAPSHOT_KEY, verify);
   } catch {
     return null;
   }
@@ -101,11 +104,9 @@ async function readSnapshot(): Promise<Uint8Array | null> {
 
 async function saveSnapshot(snapshot: Uint8Array) {
   try {
-    const cache = await cacheStorage!.open(SNAPSHOT_CACHE);
-    for (const old of await cache.keys()) if (!old.url.endsWith(SNAPSHOT_KEY)) await cache.delete(old);
-    await cache.put(SNAPSHOT_KEY, new Response(snapshot as Uint8Array<ArrayBuffer>));
+    await storeSnapshot(await cacheStorage!.open(SNAPSHOT_CACHE), SNAPSHOT_KEY, snapshot);
   } catch {
-    // Storage full or unavailable: the next start is simply the slow one.
+    // Storage unavailable: the next start is simply the slow one.
   }
 }
 
@@ -228,7 +229,7 @@ async function boot(interrupt: SharedArrayBuffer | null, packages: string[], ver
   let source: BootSource = "fresh";
   try {
     const { loadPyodide } = (await import(/* @vite-ignore */ `${base}pyodide.mjs`)) as typeof import("pyodide");
-    const snapshot = cacheStorage ? await readSnapshot() : null;
+    const snapshot = cacheStorage ? await readSnapshot(verifyRuntime) : null;
     if (snapshot) {
       try {
         py = await loadPyodide({ indexURL, _loadSnapshot: snapshot });

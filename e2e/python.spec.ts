@@ -1,4 +1,4 @@
-import { expect, importFiles, openApp, openFromTree, run, setCode, showFiles, showPanel, showView, test, treeItem } from "./helpers";
+import { expect, importFiles, openApp, openFromTree, reloadApp, run, setCode, showFiles, showPanel, showView, test, treeItem } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 test.setTimeout(90_000);
@@ -266,4 +266,52 @@ test("new code a program writes is left out when the question is dismissed, or w
   await run(page);
   await expect(page.locator("#console")).toContainText("extra.py from the last run was left out of your files.");
   await expect(treeItem(page, "extra.py")).toHaveCount(0);
+});
+
+test("a damaged memory snapshot is dropped: Python starts the full way and stores a new one", async ({ page, browserName }) => {
+  // The storing and checking is unit-tested (src/runner/python-snapshot.test.ts); this is the
+  // worker's own wiring with a real Cache Storage, which is the same code in every engine.
+  test.skip(browserName !== "chromium", "one engine is enough for the worker's wiring; WebKit can drop cache entries by itself");
+  /** The stored snapshot: the hash kept with it, and the hash of the bytes as they are now. */
+  const snapshot = () =>
+    page.evaluate(async () => {
+      const cache = await caches.open("codeeditor-python-snapshot");
+      const [request] = await cache.keys();
+      const held = request && (await cache.match(request));
+      if (!held) return null;
+      const digest = await crypto.subtle.digest("SHA-256", await held.arrayBuffer());
+      const actual = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      return { stored: held.headers.get("X-Snapshot-Sha256"), actual };
+    });
+  const intact = async () => {
+    const s = await snapshot();
+    return s !== null && s.stored !== null && s.stored === s.actual;
+  };
+  await openApp(page);
+  await importFiles(page, [{ name: "main.py", text: 'print("started")\n' }]);
+  await openFromTree(page, "main.py");
+  expect((await run(page)).status).toBe("ok");
+  // Stored after the first start, with the hash of its bytes.
+  await expect.poll(intact, { timeout: 30_000 }).toBe(true);
+
+  // One byte changes where it is kept; the hash beside it stays.
+  await page.evaluate(async () => {
+    const cache = await caches.open("codeeditor-python-snapshot");
+    const [request] = await cache.keys();
+    const held = (await cache.match(request))!;
+    const bytes = new Uint8Array(await held.arrayBuffer());
+    bytes[bytes.length >> 1] ^= 0xff;
+    await cache.put(request, new Response(bytes, { headers: held.headers }));
+  });
+  const damaged = await snapshot();
+  expect(damaged?.stored).not.toBeNull();
+  expect(damaged?.actual).not.toBe(damaged?.stored);
+
+  await reloadApp(page);
+  await openFromTree(page, "main.py");
+  const again = await run(page);
+  expect(again.status, again.output).toBe("ok");
+  expect(again.output).toContain("started");
+  // The damaged copy is gone, and the full start stored a new one that matches its hash.
+  await expect.poll(intact, { timeout: 30_000 }).toBe(true);
 });
