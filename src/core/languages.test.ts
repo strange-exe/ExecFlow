@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCEPTED_EXTENSIONS, detectLanguage, extensionOf } from "./languages";
+import { detectLanguage, extensionOf, LANGUAGES } from "./languages";
 
 describe("extensionOf", () => {
   it.each([
@@ -34,6 +34,6 @@ describe("detectLanguage", () => {
   });
 });
 
-it("accepts every registered extension in the file picker", () => {
-  expect(ACCEPTED_EXTENSIONS.split(",")).toEqual([".py", ".pyw", ".c", ".cpp", ".cc", ".cxx", ".c++"]);
+it("registers these extensions as programs that run, in this order", () => {
+  expect(LANGUAGES.flatMap((l) => l.extensions)).toEqual([".py", ".pyw", ".c", ".cpp", ".cc", ".cxx", ".c++"]);
 });

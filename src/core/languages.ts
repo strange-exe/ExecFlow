@@ -32,9 +32,6 @@ export const LANGUAGES: readonly Language[] = [
   },
 ];
 
-/** Every extension the file picker should offer, e.g. ".py,.c,.cpp". */
-export const ACCEPTED_EXTENSIONS = LANGUAGES.flatMap((l) => l.extensions).join(",");
-
 export function extensionOf(filename: string): string {
   const name = filename.trim();
   const dot = name.lastIndexOf(".");
