@@ -25,6 +25,7 @@ import { isHeader } from "../core/languages";
 import { isConflictCopy, nameOf, parentOf } from "../core/paths";
 import type { WsPath } from "../core/types";
 import { DEFAULT_BUILD, findQuotedInclude } from "../runner/cpp-build";
+import { PYTHON_PACKAGES } from "../runner/python-packages";
 import { filePath, libraryContext, type LibraryContext } from "./completion-context";
 import {
   BEGINNER_C_NAMES, boosted, C_COMMENTS, CPP_KEYWORDS, inside, lineBefore, PY_IDENT, PY_TEXT, pythonImportContext, pythonWordSource,
@@ -395,6 +396,14 @@ function ownModuleOption(m: WorkspaceModule): Completion {
   return { label: m.name, type: "namespace", detail: shown, info: m.folder ? `Your folder ${m.path}/` : `Your file ${m.path}` };
 }
 
+/**
+ * The packages a run can import besides the standard library (the runner's own list, so the two
+ * can't drift apart). Names only: their members aren't in the library data.
+ */
+const PACKAGE_OPTIONS: readonly Completion[] = PYTHON_PACKAGES.map((label) => ({
+  label, type: "namespace", detail: "package", info: "Python package that runs in ExecFlow",
+}));
+
 /** Outside an import statement, or where no name from any list fits in one (an alias). */
 const notInImport: Nothing = (state, pos) => {
   const at = pythonImportContext(state, pos);
@@ -424,7 +433,9 @@ export const pythonModuleSource: CompletionSource = unless(notInImport, (context
     const names = new Set(ownHere.map((m) => m.name));
     const std = at.parent.length > 0 && shadowed(at.parent[0]) ? null : lib();
     const stdOptions = std ? stdModuleOptions(std, at.parent.join(".")) : [];
-    options = [...ownHere.map(ownModuleOption), ...stdOptions.filter((o) => !names.has(o.label))];
+    // The packages are top-level names, known without the data; your own module of the same name is the one a run imports.
+    const packages = at.parent.length === 0 ? PACKAGE_OPTIONS : [];
+    options = [...ownHere.map(ownModuleOption), ...[...stdOptions, ...packages].filter((o) => !names.has(o.label))];
   } else {
     const parts = at.module.split(".");
     if (path && shadowed(parts[0])) {

@@ -13,6 +13,7 @@ import { fileConf, fileExtensions } from "./extensions";
 import { C_SNIPPETS, CPP_SNIPPETS, pythonImportContext } from "./keyword-completion";
 import { pythonImports, workspaceHeaders, workspaceModules } from "./library-completion";
 import { library, libraryStatus, loadLibrary } from "./library-data";
+import { PYTHON_PACKAGES } from "../runner/python-packages";
 import { parsed } from "./test-languages";
 
 // The completion code (completion-code.ts) as the app has it once a file has been shown; loading
@@ -90,8 +91,8 @@ describe("before the library data has loaded", () => {
   it("offers what it offered without it, with no error, and the first request starts the load", async () => {
     expect(libraryStatus("python")).toBe("idle");
     expect(library("python")).toBeNull();
-    // Your own modules are there without the data; the standard ones and members aren't yet.
-    expect(labelsNow("main.py", "import he", { files: ["main.py", "helpers.py"] })).toEqual(["helpers"]);
+    // Your own modules and the packages are there without the data; the standard ones and members aren't yet.
+    expect(labelsNow("main.py", "import he", { files: ["main.py", "helpers.py"] })).toEqual(["helpers", ...PYTHON_PACKAGES]);
     expect(labelsNow("main.py", "import math\nmath.sq")).toEqual([]);
     expect(libraryStatus("python")).toBe("loading");
 
@@ -130,6 +131,38 @@ describe("Python modules and members", () => {
     expect(await labelsAfter("main.py", "import sys, ma", "ma")).toContain("math");
     expect(await labelsAfter("main.py", "import os as o, ma", "ma")).toContain("math");
     expect(await labelsAfter("main.py", "import os.pa", "os.pa")).toEqual(["path"]);
+  });
+
+  it("offers the packages ExecFlow can run (numpy, pandas) where it offers the standard modules", async () => {
+    // The list is the runner's own (PYTHON_PACKAGES), so a package added there is offered here.
+    expect(PYTHON_PACKAGES).toEqual(expect.arrayContaining(["numpy", "pandas"]));
+    for (const code of ["import nu", "from nu", "import sys, nu", "import os as o, nu"]) {
+      const options = await optionsAfter("main.py", code, code);
+      for (const name of PYTHON_PACKAGES) {
+        expect(one(options, name), `${code}: ${name}`).toMatchObject({ type: "namespace", detail: "package", info: "Python package that runs in ExecFlow" });
+      }
+      expect(options.map((o) => o.label), code).toContain("math");
+    }
+  });
+
+  it("offers a package only as a whole name: not below another module, as a member, an alias or a plain name", async () => {
+    for (const [code, marker] of [
+      ["import os.nu", "os.nu"],
+      ["from math import nu", "nu"],
+      ["import os as nu", "as nu"],
+      ["x = nu", "nu"],
+      ["import os\nos.nu", "os.nu"],
+      ["from . import nu", "nu"],
+    ]) {
+      const labels = await labelsAfter("main.py", code, marker);
+      for (const name of PYTHON_PACKAGES) expect(labels, `${code}: ${name}`).not.toContain(name);
+    }
+  });
+
+  it("offers your own numpy.py once, as yours: it is the one a run imports", async () => {
+    const options = await optionsAfter("main.py", "import nu", "import nu", { files: ["main.py", "numpy.py"] });
+    expect(one(options, "numpy")).toMatchObject({ detail: "numpy.py", info: "Your file numpy.py" });
+    expect(one(options, "pandas").detail).toBe("package");
   });
 
   it("`from math import fl` offers floor with its signature, and no builtins", async () => {
