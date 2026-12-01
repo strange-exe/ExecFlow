@@ -20,6 +20,18 @@ export interface Release {
 
 export const CHANGELOG: readonly Release[] = [
   {
+    version: "0.37.0",
+    date: "2026-12-01",
+    title: "Newer C++ words, numpy and pandas in suggestions, and no sync after a failed save",
+    items: [
+      { kind: "added", text: "With C++20 or C++23 chosen in Settings, suggestions offer the newer C++ words: concept, requires, consteval, constinit, co_await, co_return, co_yield and char8_t." },
+      { kind: "added", text: "After import and from, suggestions offer numpy and pandas as well as the standard library." },
+      { kind: "fixed", text: "When a file couldn't be saved, a sync, a share link or GitHub sign-in no longer goes ahead with the older text: it stops and says why." },
+      { kind: "fixed", text: "C and C++ messages whose code snippet spans several lines are read whole, instead of leaving part of them as an unexplained message." },
+      { kind: "fixed", text: "Python's quick start keeps a check of the copy it starts from, and starts the full way when that copy is damaged. The first Python start after this update is the slower one, once." },
+    ],
+  },
+  {
     version: "0.36.1",
     date: "2026-11-19",
     title: "Joined symbols work again",

@@ -6,6 +6,21 @@ Every change to ExecFlow (CodeEditor before 0.16.0) that reached the site, newes
 
 This file is written from `src/about/changelog.ts` by `node scripts/write-changelog.mjs`: edit the data, not this file.
 
+## [0.37.0] - 2026-12-01
+
+Newer C++ words, numpy and pandas in suggestions, and no sync after a failed save
+
+### Added
+
+- With C++20 or C++23 chosen in Settings, suggestions offer the newer C++ words: concept, requires, consteval, constinit, co_await, co_return, co_yield and char8_t.
+- After import and from, suggestions offer numpy and pandas as well as the standard library.
+
+### Fixed
+
+- When a file couldn't be saved, a sync, a share link or GitHub sign-in no longer goes ahead with the older text: it stops and says why.
+- C and C++ messages whose code snippet spans several lines are read whole, instead of leaving part of them as an unexplained message.
+- Python's quick start keeps a check of the copy it starts from, and starts the full way when that copy is damaged. The first Python start after this update is the slower one, once.
+
 ## [0.36.1] - 2026-11-19
 
 Joined symbols work again
