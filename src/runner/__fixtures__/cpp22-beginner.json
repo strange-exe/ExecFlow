@@ -1,0 +1,24 @@
+{
+ "name": "cpp22-beginner",
+ "entry": "s/main.cpp",
+ "toolchain": "clang version 22.1.0 (https://codeberg.org/YoWASP/llvm-project 9560ae0f2cc440e4fc891fddbc119da6f56daa59)",
+ "options": {
+  "cStd": "gnu11",
+  "cxxStd": "c++17",
+  "opt": "2",
+  "warnings": [
+   "-Wall"
+  ]
+ },
+ "files": {
+  "s/main.cpp": "#include <iostream>\n#include <string>\nclass Point {\n  int secret = 0;\npublic:\n  int x = 0;\n  void move(int dx) { x += dx; }\n}\nint main() {\n  Point p;\n  cout << p.x << endl;\n  p.z = 4;\n  p.secret = 1;\n  p.move();\n  std::string s = 5;\n  int n = \"seven\";\n  return 0;\n}\n"
+ },
+ "units": [
+  {
+   "unit": "s/main.cpp",
+   "object": "/o/cpp22-beginner-0.o",
+   "ok": false,
+   "output": "/w/s/main.cpp:8:2: error: expected ';' after class\n }\n  ^\n  ;\nfix-it:\"/w/s/main.cpp\":{8:2-8:2}:\";\"\n/w/s/main.cpp:11:3: error: use of undeclared identifier 'cout'; did you mean 'std::cout'?\n   cout << p.x << endl;\n   ^~~~\n   std::cout\nfix-it:\"/w/s/main.cpp\":{11:3-11:7}:\"std::cout\"\n/sysroot/include/wasm32-wasip1/eh/c++/v1/iostream:57:42: note: 'std::cout' declared here\n extern _LIBCPP_EXPORTED_FROM_ABI ostream cout;\n                                          ^\n/w/s/main.cpp:11:18:{11:18-11:22}: error: use of undeclared identifier 'endl'; did you mean 'std::endl'?\n   cout << p.x << endl;\n                  ^~~~\n                  std::endl\nfix-it:\"/w/s/main.cpp\":{11:18-11:22}:\"std::endl\"\n/sysroot/include/wasm32-wasip1/eh/c++/v1/__ostream/basic_ostream.h:542:62: note: 'std::endl' declared here\n _LIBCPP_HIDE_FROM_ABI inline basic_ostream<_CharT, _Traits>& endl(basic_ostream<_CharT, _Traits>& __os) {\n                                                              ^\n/w/s/main.cpp:12:5:{12:3-12:4}: error: no member named 'z' in 'Point'\n   p.z = 4;\n   ~ ^\n/w/s/main.cpp:13:5: error: 'secret' is a private member of 'Point'\n   p.secret = 1;\n     ^\n/w/s/main.cpp:4:7: note: implicitly declared private here\n   int secret = 0;\n       ^\n/w/s/main.cpp:14:10:{14:3-14:9}: error: too few arguments to function call, single argument 'dx' was not specified\n   p.move();\n   ~~~~~~ ^\n/w/s/main.cpp:7:8:{7:13-7:19}: note: 'move' declared here\n   void move(int dx) { x += dx; }\n        ^    ~~~~~~\n/w/s/main.cpp:15:15:{15:19-15:20}: error: no viable conversion from 'int' to 'std::string' (aka 'basic_string<char>')\n   std::string s = 5;\n               ^   ~\n/sysroot/include/wasm32-wasip1/eh/c++/v1/string:1002:71:{1002:84-1002:109}: note: candidate constructor not viable: no known conversion from 'int' to 'const std::string &' for 1st argument\n   _LIBCPP_CONSTEXPR_SINCE_CXX20 _LIBCPP_STRING_INTERNAL_MEMORY_ACCESS basic_string(const basic_string& __str)\n                                                                       ^            ~~~~~~~~~~~~~~~~~~~~~~~~~\n/sysroot/include/wasm32-wasip1/eh/c++/v1/string:1022:55:{1022:68-1022:88}: note: candidate constructor not viable: no known conversion from 'int' to 'std::string &&' for 1st argument\n   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 basic_string(basic_string&& __str)\n                                                       ^            ~~~~~~~~~~~~~~~~~~~~\n/sysroot/include/wasm32-wasip1/eh/c++/v1/string:1062:55:{1062:68-1062:110}: note: candidate constructor template not viable: no known conversion from 'int' to 'const char * _Nonnull' for 1st argument\n   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 basic_string(const _CharT* _LIBCPP_DIAGNOSE_NULLPTR __s) {\n                                                       ^            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n/sysroot/include/wasm32-wasip1/eh/c++/v1/string:1197:55:{1197:68-1197:97}: note: candidate constructor not viable: no known conversion from 'int' to 'initializer_list<char>' for 1st argument\n   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 basic_string(initializer_list<_CharT> __il) {\n                                                       ^            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n/sysroot/include/wasm32-wasip1/eh/c++/v1/string:987:64: note: explicit constructor is not a candidate\n   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 explicit basic_string(const allocator_type& __a)\n                                                                ^\n/sysroot/include/wasm32-wasip1/eh/c++/v1/string:1156:64: note: explicit constructor is not a candidate\n   _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 explicit basic_string(const _Tp& __t) {\n                                                                ^\n/w/s/main.cpp:16:7:{16:11-16:18}: error: cannot initialize a variable of type 'int' with an lvalue of type 'const char[6]'\n   int n = \"seven\";\n       ^   ~~~~~~~\n8 errors generated.\n"
+  }
+ ]
+}

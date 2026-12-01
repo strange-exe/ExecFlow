@@ -1,6 +1,6 @@
 // Plain-language help for the errors beginners meet most (DESIGN.md, error help): a bundled table,
 // no network and no AI. Each entry matches the first line of one message shape exactly as the real
-// runtime prints it (Pyodide 314's CPython, clang and wasm-ld 8, this app's crash words; every entry
+// runtime prints it (Pyodide 314's CPython, clang and wasm-ld 22, this app's crash words; every entry
 // has a captured message in __fixtures__/error-help.json and a unit test), says what it means with
 // the specifics filled in from that message, and names one or two things to check. Pure and loaded
 // lazily with the view that draws it (ui/error-help-view.ts), so a first visit never carries it.

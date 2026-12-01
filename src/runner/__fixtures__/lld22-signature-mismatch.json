@@ -1,0 +1,36 @@
+{
+ "name": "lld22-signature-mismatch",
+ "entry": "x/main.c",
+ "toolchain": "clang version 22.1.0 (https://codeberg.org/YoWASP/llvm-project 9560ae0f2cc440e4fc891fddbc119da6f56daa59)",
+ "options": {
+  "cStd": "gnu11",
+  "cxxStd": "c++17",
+  "opt": "2",
+  "warnings": [
+   "-Wall"
+  ]
+ },
+ "files": {
+  "x/main.c": "#include <stdio.h>\nint area(int w, int h);\nint main(void) {\n  printf(\"%d\\n\", area(2, 3));\n  return 0;\n}\n",
+  "x/area.c": "double area(double r) { return 3.14 * r * r; }\n"
+ },
+ "units": [
+  {
+   "unit": "x/main.c",
+   "object": "/o/lld22-signature-mismatch-0.o",
+   "ok": true,
+   "output": ""
+  },
+  {
+   "unit": "x/area.c",
+   "object": "/o/lld22-signature-mismatch-1.o",
+   "ok": true,
+   "output": ""
+  }
+ ],
+ "link": {
+  "ok": true,
+  "output": "wasm-ld: warning: function signature mismatch: area\n>>> defined as (i32, i32) -> i32 in /o/lld22-signature-mismatch-0.o\n>>> defined as (f64) -> f64 in /o/lld22-signature-mismatch-1.o\n",
+  "valid": true
+ }
+}

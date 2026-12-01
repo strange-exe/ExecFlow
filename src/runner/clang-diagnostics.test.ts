@@ -5,8 +5,11 @@ import {
 } from "./clang-diagnostics";
 import { includeClosure } from "./cpp-build";
 
-// Real output of the shipped clang 8 / wasm-ld 8, captured once with the worker's exact flags
-// (by a capture harness kept outside the repo): { files, units: [{ unit, object, ok, output }], link? }.
+// Real output of the shipped clang 22 / wasm-ld 22 (the C/C++ pack, scripts/fetch-clang.mjs), captured
+// with the worker's exact flags by a capture harness kept outside the repo, which runs the pack in
+// Node as src/workers/clang.worker.ts does: { files, units: [{ unit, object, ok, output }], link? }.
+// The first set was captured with clang 8 and again with clang 22 in 0.17.0; the c22-, cpp22- and
+// lld22- ones were added from clang 22.1.0 (2026-12-01) and name it in "toolchain".
 interface Fixture {
   name: string;
   files: Record<string, string>;
@@ -168,6 +171,144 @@ describe("clang output", () => {
     expect(out.diagnostics.map((d) => d.message)).toEqual(["real"]);
   });
 
+  it("skips a snippet that runs over several source lines, each with its own marker line (clang 17 and later)", () => {
+    // A range that ends on a later line: both lines are printed, the caret on the first.
+    // A call whose arguments take three lines: the caret is on the last, and the line between has an empty marker.
+    expect(compile("c22-multiline").map((x) => [x.severity, at(x), x.message, x.notes?.map((n) => `${n.line}:${n.col} ${n.message}`)])).toEqual([
+      ["error", "r/main.c:5:13-6:8", "invalid operands to binary expression ('struct P' and 'int')", undefined],
+      ["error", "r/main.c:9:15-9:16", "too many arguments to function call, expected 2, have 3", ["2:5 'add' declared here"]],
+      ["error", "r/main.c:12:3", "expected ')'", ["10:11 to match this '('"]],
+    ]);
+    // The same shapes by hand: a fix-it line after the last marker, and a diagnostic right after.
+    const out = parseClangOutput(
+      "/w/a.c:3:5:{1:3-1:6}{3:5-3:6}: error: first\n   f(1,\n   ~~~\n     2,\n \n     3);\n     ^\n     ;\nfix-it:\"/w/a.c\":{3:5-3:5}:\";\"\n/w/a.c:4:1: warning: second\n x\n ^\n",
+      workspaceMap(["a.c"]), "/w/a.c",
+    );
+    expect(out.unparsed).toEqual([]);
+    expect(out.diagnostics.map((d) => [d.message, d.line, d.fixes?.length ?? 0])).toEqual([["first", 3, 1], ["second", 4, 0]]);
+    // The insertion line under the first of two rows.
+    const mid = parseClangOutput("/w/a.c:1:3:{1:3-2:2}: error: a\n f(\n   ^\n   ;\n )\n ~\nfix-it:\"/w/a.c\":{1:3-1:3}:\";\"\n", workspaceMap(["a.c"]), "/w/a.c");
+    expect(mid.unparsed).toEqual([]);
+    expect(mid.diagnostics.map((d) => [d.message, d.fixes?.length])).toEqual([["a", 1]]);
+    // Fewer rows than the range covers: the next diagnostic (on an empty source line, so its own
+    // snippet is a space and a marker) is never taken for this one's second row.
+    const next = parseClangOutput("/w/a.c:2:1:{1:1-2:2}: error: a\n x\n ^\n/w/a.c:5:1: error: b\n \n ^\n", workspaceMap(["a.c"]), "/w/a.c");
+    expect(next.unparsed).toEqual([]);
+    expect(next.diagnostics.map((d) => [d.message, d.line])).toEqual([["a", 2], ["b", 5]]);
+  });
+
+  it("leaves lines that only look like a snippet where no caret follows (nothing is skipped unseen)", () => {
+    // No caret anywhere below the header: not a snippet, so the lines are kept as not understood.
+    const out = parseClangOutput("/w/a.c:1:1: error: real\n odd\n ~~~\n", workspaceMap(["a.c"]), "/w/a.c");
+    expect(out.diagnostics.map((d) => d.message)).toEqual(["real"]);
+    expect(out.unparsed).toEqual([" odd", " ~~~"]);
+  });
+
+  it("reads clang 22's words for a beginner's C mistakes, with notes that have no snippet", () => {
+    const d = compile("c22-undeclared");
+    expect(d.map((x) => [at(x), x.message, x.code])).toEqual([
+      ["p/main.c:4:3", "call to undeclared library function 'printf' with type 'int (const char *, ...)'; ISO C99 and later do not support implicit function declarations", "-Wimplicit-function-declaration"],
+      ["p/main.c:4:18-4:23", "use of undeclared identifier 'cuont'", undefined],
+      ["p/main.c:5:16", "too few arguments to function call, expected 2, have 1", undefined],
+      ["p/main.c:6:9-6:17", "incompatible integer to pointer conversion initializing 'char *' with an expression of type 'int'", "-Wint-conversion"],
+      ["p/main.c:8:9", "cannot assign to variable 'limit' with const-qualified type 'const int'", undefined],
+      ["p/main.c:12:2", "expected '}'", undefined],
+    ]);
+    expect(d.every((x) => x.severity === "error")).toBe(true);
+    // The note that names the header has no source snippet: the next diagnostic follows it directly.
+    expect(d[0].notes).toEqual([{ path: "p/main.c", line: 4, col: 3, unit: "utf8-byte", base: 1, message: "include the header <stdio.h> or explicitly provide a declaration for 'printf'" }]);
+    expect(d[5].notes?.map((n) => `${n.line}:${n.col} ${n.message}`)).toEqual(["2:16 to match this '{'"]);
+  });
+
+  it("reads clang 22's warnings: flags, two ranges, and a note's fix-it kept apart from the warning's own", () => {
+    const d = compile("c22-warnings");
+    expect(d.every((x) => x.severity === "warning" && x.path === "q/main.c")).toBe(true);
+    expect(d.map((x) => `${x.line} ${x.code}`)).toEqual([
+      "4 -Wunused-but-set-variable", "6 -Wreturn-type", "5 -Wuninitialized", "13 -Wformat", "14 -Wformat", "15 -Wformat",
+      "17 -Wstring-compare", "9 -Wunused-variable", "16 -Wsign-compare", "16 -Warray-bounds", "13 -Wuninitialized",
+    ]);
+    expect(d[1].message).toBe("non-void function does not return a value");
+    // "%s" for an int: the warning's own fix-it replaces the conversion.
+    expect(d[4].fixes).toEqual([{ path: "q/main.c", line: 14, col: 11, endLine: 14, endCol: 13, unit: "utf8-byte", base: 1, insert: "%d" }]);
+    // " = 0" belongs to the note (one way to silence it), so it is not applied with the warning.
+    expect(d[2].fixes).toBeUndefined();
+    expect(d[2].notes?.map((n) => `${n.line}:${n.col} ${n.message}`)).toEqual(["4:10 initialize the variable 'sum' to silence this warning"]);
+    // The caret is before the first range: the span runs to the end of the last one.
+    expect(at(d[8])).toBe("q/main.c:16:21-16:27");
+  });
+
+  it("reads clang 22's C++ mistakes: a suggested std:: name with its fix-it, and notes inside the library", () => {
+    const d = compile("cpp22-beginner");
+    expect(d.map((x) => [at(x), x.message])).toEqual([
+      ["s/main.cpp:8:2", "expected ';' after class"],
+      ["s/main.cpp:11:3", "use of undeclared identifier 'cout'; did you mean 'std::cout'?"],
+      ["s/main.cpp:11:18-11:22", "use of undeclared identifier 'endl'; did you mean 'std::endl'?"],
+      ["s/main.cpp:12:5", "no member named 'z' in 'Point'"],
+      ["s/main.cpp:13:5", "'secret' is a private member of 'Point'"],
+      ["s/main.cpp:14:10", "too few arguments to function call, single argument 'dx' was not specified"],
+      ["s/main.cpp:15:15-15:20", "no viable conversion from 'int' to 'std::string' (aka 'basic_string<char>')"],
+      ["s/main.cpp:16:7-16:18", "cannot initialize a variable of type 'int' with an lvalue of type 'const char[6]'"],
+    ]);
+    expect(d[1].fixes).toEqual([{ path: "s/main.cpp", line: 11, col: 3, endLine: 11, endCol: 7, unit: "utf8-byte", base: 1, insert: "std::cout" }]);
+    expect(d[1].notes).toEqual([{ path: null, line: 1, unit: "utf8-byte", base: 1, message: "<iostream>:57: 'std::cout' declared here" }]);
+    expect(d[2].notes?.[0].message).toMatch(/^<ostream> \(__ostream\/basic_ostream\.h\):\d+: 'std::endl' declared here$/);
+    expect(d[6].notes).toHaveLength(6);
+    expect(d[6].notes?.every((n) => n.path === null && /^<string>:\d+: /.test(n.message))).toBe(true);
+  });
+
+  it("keeps an error with dozens of candidate notes to twelve and says how many more there were", () => {
+    const d = compile("cpp22-no-operator");
+    expect(d.map((x) => [at(x), x.message])).toEqual([
+      ["t/main.cpp:7:13-7:17", "invalid operands to binary expression ('ostream' (aka 'basic_ostream<char>') and 'std::vector<int>')"],
+      ["t/main.cpp:8:12-8:16", "invalid operands to binary expression ('istream' (aka 'basic_istream<char>') and 'Point')"],
+      ["t/main.cpp:9:5", "no member named 'push' in 'std::vector<int>'"],
+    ]);
+    for (const x of d.slice(0, 2)) {
+      expect(x.notes).toHaveLength(13);
+      expect(x.notes?.[12].message).toMatch(/^\(\d+ more notes\)$/);
+    }
+  });
+
+  it("puts an error in your own template on its line, with the call that asked for it as a note", () => {
+    const d = compile("cpp22-template-instantiation");
+    expect(d.map((x) => [at(x), x.message, x.notes?.map((n) => `${n.path}:${n.line} ${n.message}`)])).toEqual([
+      ["u/main.cpp:7:3-7:10", "no matching function for call to 'biggest'", ["u/show.h:8 candidate template ignored: deduced conflicting types for parameter 'T' ('int' vs. 'double')"]],
+      ["u/show.h:5:21-5:26", "member reference base type 'const int' is not a structure or union", ["u/main.cpp:4 in instantiation of function template specialization 'show<int>' requested here"]],
+      ["u/show.h:8:32-8:35", "invalid operands to binary expression ('Point' and 'Point')", ["u/main.cpp:1 included from here", "u/main.cpp:6 in instantiation of function template specialization 'biggest<Point>' requested here"]],
+    ]);
+  });
+
+  it("reads C++20's messages: an unsatisfied concept's chain of reasons, consteval and static_assert", () => {
+    const d = compile("cpp22-concepts");
+    expect(d.map((x) => [at(x), x.message])).toEqual([
+      ["v/main.cpp:11:3-11:8", "no matching function for call to 'twice'"],
+      ["v/main.cpp:13:13", "call to consteval function 'square' is not a constant expression"],
+      ["v/main.cpp:14:17-14:33", "static assertion failed due to requirement 'sizeof(int) == 8': int must be 8 bytes"],
+    ]);
+    expect(d[0].notes?.map((n) => `${n.path ?? ""}:${n.path ? n.line : ""} ${n.message}`)).toEqual([
+      "v/main.cpp:6 candidate template ignored: constraints not satisfied [with T = std::string]",
+      "v/main.cpp:5 because 'std::string' (aka 'basic_string<char>') does not satisfy 'Number'",
+      "v/main.cpp:4 because 'std::string' does not satisfy 'integral'",
+      ": <concepts> (__concepts/arithmetic.h):28: because 'is_integral_v<std::string>' evaluated to false",
+      "v/main.cpp:4 and 'std::string' does not satisfy 'floating_point'",
+      ": <concepts> (__concepts/arithmetic.h):37: because 'is_floating_point_v<std::string>' evaluated to false",
+    ]);
+    // A message's own "[with T = ...]" is not a warning flag.
+    expect(d[0].code).toBeUndefined();
+    expect(d[2].notes?.map((n) => n.message)).toEqual(["expression evaluates to '4 == 8'"]);
+  });
+
+  it("reads clang 22's C++ warnings, with a warning's two fix-its applied together", () => {
+    const d = compile("cpp22-warnings");
+    expect(d.map((x) => `${x.line} ${x.code}`)).toEqual([
+      "11 -Wreorder-ctor", "17 -Wreturn-type", "23 -Wdelete-non-abstract-non-virtual-dtor", "24 -Wunused-variable",
+      "18 -Wunused-parameter", "18 -Wunused-parameter", "20 -Wsign-compare", "9 -Wunused-private-field",
+    ]);
+    expect(d.every((x) => x.severity === "warning")).toBe(true);
+    expect(d[0].fixes?.map((f) => `${f.col}-${f.endCol} ${f.insert}`)).toEqual(["22-27 side(s)", "29-36 id(1)"]);
+    expect(d[1].message).toBe("non-void function does not return a value in all control paths");
+  });
+
   it("names system headers, and the header a libc++ internal part belongs to", () => {
     expect(systemHeaderName("/sysroot/include/wasm32-wasip1/eh/c++/v1/vector")).toBe("<vector>");
     expect(systemHeaderName("/sysroot/include/wasm32-wasip1/stdio.h")).toBe("<stdio.h>");
@@ -222,6 +363,31 @@ describe("wasm-ld output", () => {
       ["undefined symbol: ns::A::f(int) const", "u/main.cpp:4:11-4:12"],
       ["undefined symbol: int ns::g<int>(int)", "u/main.cpp:4:22-4:23"],
     ]);
+  });
+
+  it("reads wasm-ld 22's warning for a function declared with other types than it is defined with, at the call", () => {
+    // It still links (the fixture's link is ok): the worker's own check says what happens next.
+    expect(fixture("lld22-signature-mismatch").link?.ok).toBe(true);
+    expect(link("lld22-signature-mismatch").map((x) => [x.severity, at(x), x.message, x.heuristic])).toEqual([
+      ["warning", "x/main.c:4:17-4:21", "function signature mismatch: area ((i32, i32) -> i32 in x/main.c, (f64) -> f64 in x/area.c)", true],
+    ]);
+  });
+
+  it("finds a static member, a constructor, a destructor and a template that were declared and never defined", () => {
+    const d = link("lld22-static-member");
+    expect(d.every((x) => x.severity === "error" && x.source === "wasm-ld")).toBe(true);
+    expect(d.map((x) => [x.message, at(x)])).toEqual([
+      ["undefined symbol: Counter::Counter()", "y/main.cpp:4:2-4:9"],
+      ["undefined symbol: Counter::reset()", "y/main.cpp:5:11-5:16"],
+      ["undefined symbol: limit", "y/main.cpp:6:26-6:31"],
+      ["undefined symbol: Counter::count", "y/main.cpp:6:18-6:23"],
+      ["undefined symbol: int half<int>(int)", "y/main.cpp:6:34-6:38"],
+      // Never written in main.cpp (the object's end of scope calls it): its declaration, and wasm-ld
+      // says it for each of the two destructors the compiler makes (the worker drops the repeat).
+      ["undefined symbol: Counter::~Counter()", "y/counter.h:6:2-6:10"],
+      ["undefined symbol: Counter::~Counter()", "y/counter.h:6:2-6:10"],
+    ]);
+    expect(dedupeDiagnostics(d)).toHaveLength(6);
   });
 
   it("drops lld's repeat of a duplicate main (__original_main)", () => {

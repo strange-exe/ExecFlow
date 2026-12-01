@@ -1,16 +1,23 @@
-// Turns clang 8 and wasm-ld 8 output into ToolDiagnostics on workspace paths. Pure.
+// Turns clang 22 and wasm-ld 22 output (the C/C++ pack; clang 8 until 0.17.0) into ToolDiagnostics
+// on workspace paths. Pure.
 //
-// clang runs as `clang -cc1` with -fno-color-diagnostics -fdiagnostics-print-source-range-info
-// -fdiagnostics-show-option -fdiagnostics-parseable-fixits -fmessage-length 0 -ferror-limit 50.
+// clang runs as `clang -cc1` with the driver's own spelling of -fno-color-diagnostics
+// -fdiagnostics-print-source-range-info -fdiagnostics-show-option -fdiagnostics-parseable-fixits
+// -fmessage-length=0 -ferror-limit=50 -fno-diagnostics-show-line-numbers (clang-jobs.ts DIAGNOSTICS).
 // Carets stay on because clang prints parseable fix-its only together with the caret snippet,
-// so after each located header line the parser skips the snippet and caret lines. Real output of
-// every shape handled here is kept in __fixtures__/ (captured from the shipped toolchain).
+// so after each located header line the parser skips the snippet (snippetEnd). Real output of
+// every shape handled here is kept in __fixtures__/ (captured from the shipped toolchain; the
+// c22-, cpp22- and lld22- fixtures name the clang 22.1.0 they came from).
 //
-// Line shapes (TextDiagnostic.cpp at llvmorg-8.0.1):
+// Line shapes (as clang 22.1.0 prints them; the first four are unchanged since clang 8):
 //   <file>:<line>:<col>:[{l:c-l:c}...:] <level>: <message>[ [-Wflag]]
 //   In file included from <file>:<line>:          (outermost first; printed only when it changes)
 //   <level>: <message>                            (no location)
 //   fix-it:"<file>":{l:c-l:c}:"<text>"            (escaped with raw_ostream::write_escaped)
+//   the snippet: a source line (one space before it, no line-number gutter) and its marker line
+//   (^ and ~), then at most one fix-it insertion line. Since clang 17 a range that ends on another
+//   line makes it several source lines, each with a marker line (only a space where a line has no
+//   mark); a note can come without any snippet ("include the header <stdio.h> ...").
 // Columns are 1-based UTF-8 byte columns and range ends are exclusive, so locations are emitted
 // with unit "utf8-byte" and base 1; editor/positions.ts converts them for CodeMirror.
 
@@ -40,7 +47,11 @@ const INCLUDE = /^In file included from (.+):(\d+):$/;
 const NO_LOCATION = /^(fatal error|error|warning|note|remark): (.*)$/;
 const FIXIT = /^fix-it:"((?:[^"\\]|\\.)*)":\{(\d+):(\d+)-(\d+):(\d+)\}:"((?:[^"\\]|\\.)*)"$/;
 const SUMMARY = /^\d+ (?:warning|error)s? (?:and \d+ (?:warning|error)s? )?generated\.$/;
-const CARET = /^[ ~^]*\^[ ~^]*$/;
+/** The line under a snippet's source line: the caret and range marks, or only a space where the line has none. */
+const MARKER = /^[ ~^]+$/;
+const isMarker = (line: string | undefined): line is string => line !== undefined && MARKER.test(line);
+/** clang's -fcaret-diagnostics-max-lines default: a snippet never has more source lines. */
+const MAX_SNIPPET_ROWS = 16;
 const FLAG = / \[(-W[^\]]*|-ferror-limit=)\]$/;
 
 /** Maps a memfs path ("/w/src/a.c", any spelling) to the workspace file it holds, or null. */
@@ -183,13 +194,7 @@ export function parseClangOutput(output: string, map: PathMap, mainFile?: string
       }
       pendingIncludes = [];
       raws.push(raw);
-      // Snippet + caret (+ one fix-it insertion line) follow a located diagnostic, unless clang
-      // skipped them for a repeated location: recognise them by the caret line two lines down.
-      if (raw.line > 0 && i + 2 < lines.length && CARET.test(lines[i + 2])) {
-        i += 2;
-        const hint = lines[i + 1];
-        if (hint !== undefined && hint.trim() !== "" && !isKnownLine(hint)) i++;
-      }
+      if (raw.line > 0) i = snippetEnd(lines, i, raw);
       continue;
     }
     const fix = FIXIT.exec(line);
@@ -215,6 +220,34 @@ export function parseClangOutput(output: string, map: PathMap, mainFile?: string
 
 function isKnownLine(line: string): boolean {
   return INCLUDE.test(line) || HEADER.test(line) || NO_LOCATION.test(line) || FIXIT.test(line) || SUMMARY.test(line.trim());
+}
+
+/** A fix-it insertion line under a marker line: some text that is no line shape of its own. */
+const isHint = (line: string | undefined): boolean => line !== undefined && line.trim() !== "" && !isKnownLine(line);
+
+/**
+ * The index of the last line of the snippet that follows the located diagnostic at `lines[i]`, or
+ * `i` when there is none (clang leaves it out for a repeated location, and for some notes).
+ * A snippet is a source line and its marker line, once per source line the caret and the ranges
+ * cover (so mostly once; never more rows than that, and only rows that have their marker line),
+ * with at most one fix-it insertion line under a row. It is taken as one only when a marker line
+ * has the caret, so lines that merely look like it are kept and shown as not understood.
+ */
+function snippetEnd(lines: readonly string[], i: number, raw: RawDiag): number {
+  const rows = [raw.line, ...raw.ranges.flatMap((r) => [r.l1, r.l2])];
+  const span = Math.min(Math.max(...rows) - Math.min(...rows) + 1, MAX_SNIPPET_ROWS);
+  let j = i + 1;
+  let caret = false;
+  for (let row = 0; row < span; row++) {
+    // An insertion line under the row before, with another row after it.
+    if (row > 0 && !isMarker(lines[j + 1]) && isHint(lines[j]) && isMarker(lines[j + 2])) j++;
+    // A later row is never a line shape of its own: the next diagnostic is not taken for source.
+    if (!isMarker(lines[j + 1]) || (row > 0 && isKnownLine(lines[j]))) break;
+    caret ||= lines[j + 1].includes("^");
+    j += 2;
+  }
+  if (!caret) return i;
+  return isHint(lines[j]) ? j : j - 1;
 }
 
 const MAX_NOTES = 12;

@@ -1,0 +1,24 @@
+{
+ "name": "c22-multiline",
+ "entry": "r/main.c",
+ "toolchain": "clang version 22.1.0 (https://codeberg.org/YoWASP/llvm-project 9560ae0f2cc440e4fc891fddbc119da6f56daa59)",
+ "options": {
+  "cStd": "gnu11",
+  "cxxStd": "c++17",
+  "opt": "2",
+  "warnings": [
+   "-Wall"
+  ]
+ },
+ "files": {
+  "r/main.c": "struct P { int x; };\nint add(int a, int b);\nint main(void) {\n  struct P p = {1};\n  int x = p +\n      2;\n  int y = add(1,\n              2,\n              3);\n  int z = (x +\n           y\n  return x + y + z;\n}\n"
+ },
+ "units": [
+  {
+   "unit": "r/main.c",
+   "object": "/o/c22-multiline-0.o",
+   "ok": false,
+   "output": "/w/r/main.c:5:13:{5:11-5:12}{6:7-6:8}: error: invalid operands to binary expression ('struct P' and 'int')\n   int x = p +\n           ~ ^\n       2;\n       ~\n/w/r/main.c:9:15:{7:11-7:14}{9:15-9:16}: error: too many arguments to function call, expected 2, have 3\n   int y = add(1,\n           ~~~\n               2,\n \n               3);\n               ^\n/w/r/main.c:2:5:{2:9-2:21}: note: 'add' declared here\n int add(int a, int b);\n     ^   ~~~~~~~~~~~~\n/w/r/main.c:12:3: error: expected ')'\n   return x + y + z;\n   ^\n/w/r/main.c:10:11: note: to match this '('\n   int z = (x +\n           ^\n3 errors generated.\n"
+  }
+ ]
+}

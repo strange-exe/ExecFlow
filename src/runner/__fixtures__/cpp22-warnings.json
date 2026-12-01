@@ -1,0 +1,25 @@
+{
+ "name": "cpp22-warnings",
+ "entry": "w/main.cpp",
+ "toolchain": "clang version 22.1.0 (https://codeberg.org/YoWASP/llvm-project 9560ae0f2cc440e4fc891fddbc119da6f56daa59)",
+ "options": {
+  "cStd": "gnu11",
+  "cxxStd": "c++23",
+  "opt": "2",
+  "warnings": [
+   "-Wall",
+   "-Wextra"
+  ]
+ },
+ "files": {
+  "w/main.cpp": "#include <iostream>\n#include <vector>\nclass Shape {\npublic:\n  virtual double area() { return 0; }\n};\nclass Square : public Shape {\n  double side;\n  int id;\npublic:\n  Square(double s) : id(1), side(s) {}\n  double area() { return side * side; }\n};\nint sign(int n) {\n  if (n > 0) return 1;\n  else if (n < 0) return -1;\n}\nint main(int argc, char** argv) {\n  std::vector<int> v = {1, 2, 3};\n  for (int i = 0; i < v.size(); i++) std::cout << v[i];\n  int* p = NULL;\n  Shape* s = new Square(2);\n  delete s;\n  int unused;\n  return sign(*p);\n}\n"
+ },
+ "units": [
+  {
+   "unit": "w/main.cpp",
+   "object": "/o/cpp22-warnings-0.o",
+   "ok": true,
+   "output": "/w/w/main.cpp:11:22: warning: field 'id' will be initialized after field 'side' [-Wreorder-ctor]\n   Square(double s) : id(1), side(s) {}\n                      ^~~~~  ~~~~~~~\n                      side(s)id(1)\nfix-it:\"/w/w/main.cpp\":{11:22-11:27}:\"side(s)\"\nfix-it:\"/w/w/main.cpp\":{11:29-11:36}:\"id(1)\"\n/w/w/main.cpp:17:1: warning: non-void function does not return a value in all control paths [-Wreturn-type]\n }\n ^\n/w/w/main.cpp:23:3: warning: delete called on non-final 'Shape' that has virtual functions but non-virtual destructor [-Wdelete-non-abstract-non-virtual-dtor]\n   delete s;\n   ^\n/w/w/main.cpp:24:7:{24:7-24:13}: warning: unused variable 'unused' [-Wunused-variable]\n   int unused;\n       ^~~~~~\n/w/w/main.cpp:18:14: warning: unused parameter 'argc' [-Wunused-parameter]\n int main(int argc, char** argv) {\n              ^\n/w/w/main.cpp:18:27: warning: unused parameter 'argv' [-Wunused-parameter]\n int main(int argc, char** argv) {\n                           ^\n/w/w/main.cpp:20:21:{20:19-20:20}{20:23-20:31}: warning: comparison of integers of different signs: 'int' and 'size_type' (aka 'unsigned long') [-Wsign-compare]\n   for (int i = 0; i < v.size(); i++) std::cout << v[i];\n                   ~ ^ ~~~~~~~~\n/w/w/main.cpp:9:7: warning: private field 'id' is not used [-Wunused-private-field]\n   int id;\n       ^\n8 warnings generated.\n"
+  }
+ ]
+}

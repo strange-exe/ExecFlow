@@ -1,0 +1,24 @@
+{
+ "name": "cpp22-concepts",
+ "entry": "v/main.cpp",
+ "toolchain": "clang version 22.1.0 (https://codeberg.org/YoWASP/llvm-project 9560ae0f2cc440e4fc891fddbc119da6f56daa59)",
+ "options": {
+  "cStd": "gnu11",
+  "cxxStd": "c++20",
+  "opt": "2",
+  "warnings": [
+   "-Wall"
+  ]
+ },
+ "files": {
+  "v/main.cpp": "#include <concepts>\n#include <string>\ntemplate <typename T>\nconcept Number = std::integral<T> || std::floating_point<T>;\ntemplate <Number T>\nT twice(T value) { return value + value; }\nconsteval int square(int n) { return n * n; }\nconstinit int start = 4;\nint main() {\n  std::string word = \"ab\";\n  twice(word);\n  int k = start;\n  int big = square(k);\n  static_assert(sizeof(int) == 8, \"int must be 8 bytes\");\n  auto same = (1 <=> 2) == 0;\n  return big + same;\n}\n"
+ },
+ "units": [
+  {
+   "unit": "v/main.cpp",
+   "object": "/o/cpp22-concepts-0.o",
+   "ok": false,
+   "output": "/w/v/main.cpp:11:3:{11:3-11:8}: error: no matching function for call to 'twice'\n   twice(word);\n   ^~~~~\n/w/v/main.cpp:6:3: note: candidate template ignored: constraints not satisfied [with T = std::string]\n T twice(T value) { return value + value; }\n   ^\n/w/v/main.cpp:5:11: note: because 'std::string' (aka 'basic_string<char>') does not satisfy 'Number'\n template <Number T>\n           ^\n/w/v/main.cpp:4:18: note: because 'std::string' does not satisfy 'integral'\n concept Number = std::integral<T> || std::floating_point<T>;\n                  ^\n/sysroot/include/wasm32-wasip1/eh/c++/v1/__concepts/arithmetic.h:28:20: note: because 'is_integral_v<std::string>' evaluated to false\n concept integral = is_integral_v<_Tp>;\n                    ^\n/w/v/main.cpp:4:38: note: and 'std::string' does not satisfy 'floating_point'\n concept Number = std::integral<T> || std::floating_point<T>;\n                                      ^\n/sysroot/include/wasm32-wasip1/eh/c++/v1/__concepts/arithmetic.h:37:26: note: because 'is_floating_point_v<std::string>' evaluated to false\n concept floating_point = is_floating_point_v<_Tp>;\n                          ^\n/w/v/main.cpp:13:13: error: call to consteval function 'square' is not a constant expression\n   int big = square(k);\n             ^\n/w/v/main.cpp:13:20: note: read of non-const variable 'k' is not allowed in a constant expression\n   int big = square(k);\n                    ^\n/w/v/main.cpp:12:7: note: declared here\n   int k = start;\n       ^\n/w/v/main.cpp:14:17:{14:17-14:33}: error: static assertion failed due to requirement 'sizeof(int) == 8': int must be 8 bytes\n   static_assert(sizeof(int) == 8, \"int must be 8 bytes\");\n                 ^~~~~~~~~~~~~~~~\n/w/v/main.cpp:14:29:{14:17-14:33}: note: expression evaluates to '4 == 8'\n   static_assert(sizeof(int) == 8, \"int must be 8 bytes\");\n                 ~~~~~~~~~~~~^~~~\n3 errors generated.\n"
+  }
+ ]
+}

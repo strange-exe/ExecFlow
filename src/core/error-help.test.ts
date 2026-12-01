@@ -3,7 +3,7 @@ import { cleanFill, HELP_IDS, helpFor, helpForLimit, helpText, MAX_FILL, type He
 import captured from "./__fixtures__/error-help.json";
 
 // Every message below was printed by the real runtimes: each program in the fixture ran through the
-// app's own runners (Pyodide 314.0.7, clang and wasm-ld 8), see the fixture's "about".
+// app's own runners (Pyodide 314.0.7, clang and wasm-ld 22), see the fixture's "about".
 interface Case {
   files: Record<string, string>;
   status: string;

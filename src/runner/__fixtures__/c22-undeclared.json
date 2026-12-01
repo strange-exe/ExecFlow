@@ -1,0 +1,24 @@
+{
+ "name": "c22-undeclared",
+ "entry": "p/main.c",
+ "toolchain": "clang version 22.1.0 (https://codeberg.org/YoWASP/llvm-project 9560ae0f2cc440e4fc891fddbc119da6f56daa59)",
+ "options": {
+  "cStd": "gnu11",
+  "cxxStd": "c++17",
+  "opt": "2",
+  "warnings": [
+   "-Wall"
+  ]
+ },
+ "files": {
+  "p/main.c": "int add(int a, int b) { return a + b; }\nint main(void) {\n  int count = 3;\n  printf(\"%d\\n\", cuont);\n  int r = add(1);\n  char *name = 5;\n  const int limit = 10;\n  limit = 11;\n  if (count > 2) {\n    r = r + 1;\n  return r;\n}\n"
+ },
+ "units": [
+  {
+   "unit": "p/main.c",
+   "object": "/o/c22-undeclared-0.o",
+   "ok": false,
+   "output": "/w/p/main.c:4:3: error: call to undeclared library function 'printf' with type 'int (const char *, ...)'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]\n   printf(\"%d\\n\", cuont);\n   ^\n/w/p/main.c:4:3: note: include the header <stdio.h> or explicitly provide a declaration for 'printf'\n/w/p/main.c:4:18:{4:18-4:23}: error: use of undeclared identifier 'cuont'\n   printf(\"%d\\n\", cuont);\n                  ^~~~~\n/w/p/main.c:5:16:{5:11-5:14}: error: too few arguments to function call, expected 2, have 1\n   int r = add(1);\n           ~~~  ^\n/w/p/main.c:1:5:{1:9-1:21}: note: 'add' declared here\n int add(int a, int b) { return a + b; }\n     ^   ~~~~~~~~~~~~\n/w/p/main.c:6:9:{6:16-6:17}: error: incompatible integer to pointer conversion initializing 'char *' with an expression of type 'int' [-Wint-conversion]\n   char *name = 5;\n         ^      ~\n/w/p/main.c:8:9:{8:3-8:8}: error: cannot assign to variable 'limit' with const-qualified type 'const int'\n   limit = 11;\n   ~~~~~ ^\n/w/p/main.c:7:13:{7:3-7:23}: note: variable 'limit' declared const here\n   const int limit = 10;\n   ~~~~~~~~~~^~~~~~~~~~\n/w/p/main.c:12:2: error: expected '}'\n }\n  ^\n/w/p/main.c:2:16: note: to match this '{'\n int main(void) {\n                ^\n6 errors generated.\n"
+  }
+ ]
+}
