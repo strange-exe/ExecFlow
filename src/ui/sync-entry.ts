@@ -36,7 +36,10 @@ export interface SyncHost {
   announce(text: string): void;
   /** The top bar's sync status slot: put an icon AND words here ("Synced 2 min ago"). */
   statusSlot: HTMLElement;
-  /** Finishes pending autosaves (call before a sync snapshot). */
+  /**
+   * Finishes pending autosaves (call before a sync snapshot). Rejects with SaveFailed when a file
+   * couldn't be saved: ask through unsavedProblem (sync-saves.ts) and stop on its sentence.
+   */
   flushSaves(): Promise<void>;
   /**
    * Re-reads the tree and open files after a pull: clean open files whose text changed get it

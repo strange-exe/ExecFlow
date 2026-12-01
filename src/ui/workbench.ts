@@ -37,6 +37,7 @@ import { whatsNew } from "../about/whats-new";
 import { paletteKey } from "./palette-keys";
 import { createSnippetCapture } from "./snippet-image";
 import { mountSync, type SyncHooks } from "./sync-entry";
+import { SaveFailed } from "./sync-saves";
 import { TabStrip } from "./tabs";
 import type { CodeLinkDeps } from "./code-link-dialog";
 import { onLinkFragment, type LinkFragment } from "./link-fragment";
@@ -444,6 +445,14 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   }
   /** Conflict copies keepBoth made, for the sync report to name (reloadFromStorage collects them). */
   const copiesMade = new Map<FileId, { path: WsPath; copy: WsPath }>();
+  /** What the last failed save said, for whoever asked for the save (the sync screens: flushSaves). */
+  let saveFailure = "";
+  /** Says a save failed, and remembers the sentence. Always false: the save's result. */
+  function saveFailed(sentence: string): false {
+    saveFailure = sentence;
+    notice.show(sentence);
+    return false;
+  }
 
   /**
    * The stored text changed under unsaved typing. Like a sync conflict: the stored version keeps the
@@ -454,8 +463,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     try {
       theirs = await store.readFile(ws, path);
     } catch (e) {
-      notice.show(`${nameOf(path)} couldn't be saved: ${storageMessage(e)}`);
-      return false;
+      return saveFailed(`${nameOf(path)} couldn't be saved: ${storageMessage(e)}`);
     }
     // Typing pauses for the moment the copy is written, so nothing typed meanwhile is left out of it.
     editors.setReadOnly(true, id);
@@ -476,8 +484,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       announcer.say(`${nameOf(path)} changed elsewhere. Your version is saved as ${nameOf(copy)}.`);
       return true;
     } catch (e) {
-      notice.show(`${nameOf(path)} changed outside the editor while you were typing, and your version couldn't be saved as a copy (${storageMessage(e)}). It is still open here, unsaved.`);
-      return false;
+      return saveFailed(`${nameOf(path)} changed outside the editor while you were typing, and your version couldn't be saved as a copy (${storageMessage(e)}). It is still open here, unsaved.`);
     } finally {
       editors.setReadOnly(false, id);
     }
@@ -503,8 +510,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
         return true;
       } catch (e) {
         if (e instanceof StorageError && e.code === "changed") return keepBoth(id, path);
-        notice.show(`${nameOf(path)} couldn't be saved: ${errorText(e)}`);
-        return false;
+        return saveFailed(`${nameOf(path)} couldn't be saved: ${errorText(e)}`);
       }
     }
 
@@ -2647,7 +2653,10 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     notice,
     announce: (text) => announcer.say(text),
     statusSlot: L.syncSlot,
-    flushSaves: async () => void (await saves.flushAll()),
+    flushSaves: async () => {
+      saveFailure = "";
+      if (!(await saves.flushAll())) throw new SaveFailed(saveFailure);
+    },
     reload: async () => reloadFromStorage("sync"),
     openFile: async (path) => void (await openFile(path, { focus: true })),
     refreshWorkspaceInfo: async () => {

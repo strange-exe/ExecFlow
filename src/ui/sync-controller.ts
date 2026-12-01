@@ -43,6 +43,7 @@ import { deviceName } from "./sync-form";
 import { syncIcon } from "./sync-icons";
 import { openMessageDialog } from "./sync-message";
 import { summarizeReport, type ReportNotice } from "./sync-report";
+import { unsavedProblem } from "./sync-saves";
 import { isManual, MAX_FAILURES, SyncScheduler, type RunOutcome, type RunReason } from "./sync-scheduler";
 import { describeStatus, renderStatus, type SyncPhase } from "./sync-status";
 import "../styles/sync-dialogs.css";
@@ -82,6 +83,8 @@ const REVOKE_WAIT_MS = 5000;
 const READ_ONLY_SYNC = "This tab is read-only, so it doesn't sync: the tab that edits this workspace does. Choose Edit here to sync from this tab.";
 /** Said after a typed commit message its sync couldn't use (the dialog offers the text again). */
 const MESSAGE_UNUSED = "Your commit message wasn't used; Sync with a message offers it again.";
+/** After the sentence of a failed save (unsavedProblem): what didn't happen because of it. */
+const NOT_SYNCED = "Nothing was synced, so GitHub doesn't get the older text.";
 
 const OFFLINE_SIGN_IN ="This device is offline, so signing in has to wait until you're online. Your files are saved here in the meantime.";
 
@@ -296,6 +299,14 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
       await refreshCounts();
       if (unsynced === 0) return { kind: "idle" };
     }
+    // A sync reads the files as saved: after a failed save it would push the older text as if it
+    // were the latest, so it doesn't start. The next save that works starts the timer again.
+    const unsaved = await unsavedProblem(host);
+    if (unsaved) {
+      if (subject) unusedSubject = subject;
+      host.notice.show(`${unsaved} ${NOT_SYNCED}${subject ? ` ${MESSAGE_UNUSED}` : ""}`);
+      return { kind: "idle" };
+    }
     const manual = isManual(reason);
     const repo = `${r.owner}/${r.repo}`;
     phase = "syncing";
@@ -303,7 +314,6 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     const rev = async () => (await host.store.getWorkspace(host.ws).catch(() => null))?.rev ?? 0;
     host.tab.notifySync("start", await rev());
     try {
-      await host.flushSaves();
       const report = await runSync(store, c, {
         deviceName: device,
         subject: subject ?? undefined,
@@ -558,8 +568,10 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     const config = await readConfig();
     if (config.state === "absent") return { message: "Signing in with GitHub isn't set up on this site, so use a token instead.", openToken: true };
     if (config.state === "unreachable") return { message: "ExecFlow couldn't reach its sign-in service, so check the internet connection and try again, or use a token instead." };
-    // Everything typed is saved before the page leaves for GitHub (the workspace is in IndexedDB).
-    await host.flushSaves().catch(() => {});
+    // Everything typed is saved before the page leaves for GitHub (the workspace is in IndexedDB);
+    // if it can't be, the page stays.
+    const unsaved = await unsavedProblem(host);
+    if (unsaved) return { message: `${unsaved} ExecFlow stayed on this page, because leaving for GitHub could lose those changes. Sign in once they are saved.` };
     let url: string;
     try {
       url = await startSignIn({ config: config.config, origin: location.origin, ws: host.ws, remember, repoId: remote?.auth === "app" ? remote.repoId : undefined });
@@ -816,7 +828,8 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
         : "This tab has no GitHub token, so enter it again (the sync status), then share.";
     }
     if (!navigator.onLine) return "This device is offline, so it can't sync now. Try again once you're online.";
-    await host.flushSaves().catch(() => {});
+    const unsaved = await unsavedProblem(host);
+    if (unsaved) return `${unsaved} ${NOT_SYNCED}`;
     await scheduler.request("button");
     if (phase === "offline") return "This device is offline, so it can't sync now. Try again once you're online.";
     if (phase === "needs-choice") return "Some files differ between this computer and the repository: choose how to combine them (the sync status), then share.";
@@ -829,8 +842,13 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     // a gist) are made in the editing tab; a code link or a short link only reads the saved file, so
     // it is made here too (owner, 2026-11-17).
     const readOnlyTab = !host.tab.canWrite();
-    // Typing not saved yet counts as a change: the link must show what the student sees.
-    await host.flushSaves().catch(() => {});
+    // Typing not saved yet counts as a change: the link must show what the student sees, so
+    // there is no link while a save fails.
+    const unsaved = await unsavedProblem(host);
+    if (unsaved) {
+      host.notice.show(`${unsaved} No link was made, because it would show the older text.`);
+      return;
+    }
     let m: typeof import("./share-dialog");
     try {
       m = await import("./share-dialog");
@@ -865,7 +883,7 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
       },
       syncNow: syncForShare,
       async readText() {
-        await host.flushSaves().catch(() => {});
+        if (await unsavedProblem(host)) return "unsaved";
         const entry = await host.store.getEntry(host.ws, path);
         if (!entry || entry.kind !== "file") return "missing";
         if (entry.opaque) return "opaque";
@@ -934,7 +952,11 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     }
     if (!client) return openConnect(returnFocus ?? button);
     // The count the dialog shows includes what was typed a moment ago.
-    await host.flushSaves().catch(() => {});
+    const unsaved = await unsavedProblem(host);
+    if (unsaved) {
+      host.notice.show(`${unsaved} ${NOT_SYNCED}`);
+      return;
+    }
     await refreshCounts();
     asking = true;
     held = null;

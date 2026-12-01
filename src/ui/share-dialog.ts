@@ -64,8 +64,11 @@ export interface ShareDeps {
   repoPrivate(): Promise<boolean | null>;
   /** Syncs now; resolves with a sentence when the sync couldn't run or failed, else null. */
   syncNow(): Promise<string | null>;
-  /** The file's text as saved; "opaque" for a file kept as read-only bytes; "missing" once it is gone. */
-  readText(): Promise<{ text: string } | "opaque" | "missing">;
+  /**
+   * The file's text as saved; "opaque" for a file kept as read-only bytes; "missing" once it is
+   * gone; "unsaved" when what is typed couldn't be saved (the saved text is older than the screen).
+   */
+  readText(): Promise<{ text: string } | "opaque" | "missing" | "unsaved">;
   /** src/core/code-link.ts makeCodeLink for this file's name, opening at this site. */
   codeLink(text: string): Promise<{ ok: true; url: string } | { ok: false; refusal: MakeRefusal }>;
   /** src/core/short-link.ts for this file's name: encrypted, stored for `ttl` seconds; `expires` in ms. */
@@ -331,6 +334,7 @@ export async function openShareDialog(deps: ShareDeps): Promise<void> {
       return { problem: `${name} couldn't be read on this computer, so there is no link.` };
     }
     if (read === "missing") return { problem: MISSING };
+    if (read === "unsaved") return { problem: `${name} has changes that couldn't be saved on this computer, so there is no link: it would show the older text.` };
     if (read === "opaque") return { problem: `${name} is kept as read-only bytes, not as text, so it can't go in a link.` };
     return read;
   }
@@ -623,6 +627,7 @@ export async function openShareDialog(deps: ShareDeps): Promise<void> {
     }
     if (wanted.signal.aborted) return "withdrawn";
     if (read === "missing") return error(`${name} isn't in this workspace any more, so no gist was made.`);
+    if (read === "unsaved") return error(`${name} has changes that couldn't be saved on this computer, so no gist was made: it would show the older text.`);
     const text = read === "opaque" ? null : read.text;
     const refusal = rules.gistRefusal({ opaque: read === "opaque" || (state.kind === "connected" && state.opaque), text });
     if (refusal || text === null) return error(rules.refusalText(refusal ?? { kind: "opaque" }, deps.path));
