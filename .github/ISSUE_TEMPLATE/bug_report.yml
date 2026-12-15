@@ -1,0 +1,87 @@
+# Issue form syntax: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms
+name: Bug report
+description: Something in ExecFlow doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Don't paste access tokens, client secrets or private code** here:
+        issues are public. Use a short made-up program that shows the problem instead.
+
+        A security problem? Don't open an issue: report it privately (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: ExecFlow version
+      description: Shown on the About page (or in What's new).
+      placeholder: "0.37.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Edge
+        - Firefox
+        - Safari
+        - Another browser (say which below)
+    validations:
+      required: true
+  - type: input
+    id: browser-version
+    attributes:
+      label: Browser version and operating system
+      placeholder: "Chrome 143 on Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      description: The language of the file you were working on, if any.
+      options:
+        - Python
+        - C
+        - C++
+        - Not about one language
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest steps that show the problem, starting from opening the site.
+      placeholder: |
+        1. Open a new file main.py
+        2. Type ...
+        3. Choose Run
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: A short program that shows it (optional)
+      description: Only code you are happy to make public. No tokens or secrets.
+      render: text
+  - type: textarea
+    id: console
+    attributes:
+      label: Messages from the browser's console (optional)
+      description: Check them first and remove anything that looks like a token or a private file name.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: This report contains no access tokens, secrets or private code.
+          required: true

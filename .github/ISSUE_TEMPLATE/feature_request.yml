@@ -1,0 +1,68 @@
+# Issue form syntax: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms
+name: Feature request
+description: Suggest something ExecFlow could do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. **Don't paste access tokens, client secrets or private code** here:
+        issues are public.
+  - type: input
+    id: version
+    attributes:
+      label: ExecFlow version you use
+      description: Shown on the About page (or in What's new).
+      placeholder: "0.37.0"
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      description: Which language it is for, if any.
+      options:
+        - Python
+        - C
+        - C++
+        - Not about one language
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who would use it
+      options:
+        - A student learning to program
+        - A developer
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task, and what gets in the way today. A problem is more useful than a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it working.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead today (optional)
+  - type: input
+    id: browser
+    attributes:
+      label: Browser (optional)
+      placeholder: "Firefox 146 on Ubuntu"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: This request contains no access tokens, secrets or private code.
+          required: true
