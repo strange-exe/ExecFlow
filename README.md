@@ -127,12 +127,27 @@ Other commands:
 
 GitHub Actions (`.github/workflows/ci.yml`) checks every push to `main` and every pull request.
 One job runs `npm ci --ignore-scripts`, the type check, the unit tests and `npm run build`; when
-it passes, the end-to-end suite runs in Chromium, Firefox and WebKit: one job each for Chromium
-and Firefox, and WebKit as three shards (`--shard=1/3` to `3/3`) to stay under the 60-minute job
-limit (the Chromium job also runs the typing-speed test, with one worker as every CI job). The
+it passes, the end-to-end suite runs in Chromium, Firefox and WebKit: one job for Chromium,
+Firefox as two shards (`--shard=1/2` and `2/2`) and WebKit as three (`--shard=1/3` to `3/3`) to stay
+under the 60-minute job limit (the Chromium job also runs the typing-speed test, with one worker as
+every CI job). The
 downloads in `node_modules/.cache/` are kept between runs, and a failed end-to-end job keeps its
 `test-results/` folder as an artifact for 7 days. CI doesn't hold back deploys: Cloudflare Pages
-builds every push to `main` on its own.
+builds every push to `main` on its own. A workflow that deploys only after CI passes is prepared but
+not switched on: see [docs/RELEASING.md](docs/RELEASING.md).
+
+How to set up, run the checks and send changes: [CONTRIBUTING.md](CONTRIBUTING.md). To report a
+security problem privately: [SECURITY.md](SECURITY.md).
+
+## Browser support
+
+ExecFlow is tested in Chromium, Firefox and WebKit (the end-to-end suite above). The only feature
+with a stated version floor is C and C++:
+
+| Feature | Chrome or Edge | Firefox | Safari | How it is checked |
+|---|---|---|---|---|
+| Running C and C++ (WebAssembly exception handling) | 137 | 131 | 18.4 | `src/runner/wasm-features.ts` validates a tiny module that uses `try_table`; an older browser is told to update, and Python still works in it |
+| Python, the editor and everything else | no version stated | no version stated | no version stated | Features are detected where they are used: code links need `CompressionStream` (without it the app asks for a current Chrome, Edge, Firefox or Safari), and a tab without Web Locks (`navigator.locks`) opens read-only |
 
 ## Suggestions
 
