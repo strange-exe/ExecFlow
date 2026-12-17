@@ -169,6 +169,11 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
   suggest.input.addEventListener("change", () => set({ suggestOnTyping: suggest.input.checked }));
   enterTop.input.addEventListener("change", () => set({ enterAcceptsTop: enterTop.input.checked }));
   ligatures.input.addEventListener("change", () => setLigatures(ligatures.input.checked));
+  // Developer only (vim-keys.ts loads them the first time they are on; off by default).
+  const vim = toggle("Vim keys", s().vimMode, "Vim's modes and keys in the code. Escape and then Tab still leaves the editor from Normal mode.", "set-vim");
+  vim.row.dataset.developer = "";
+  developerRows.push(vim.row);
+  vim.input.addEventListener("change", () => set({ vimMode: vim.input.checked }));
 
   // ---------------------------------------------------------------- running programs
   const timeLimit = numberField("set-time", LIMITS.timeLimitS, 1);
@@ -257,7 +262,7 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
   body.append(
     section("profile", "Profile", profileList),
     section("appearance", "Appearance", picker.el),
-    section("editor", "Editor", row("Code font size (px)", stepper, undefined, codeSize), wrap.row, suggest.row, enterTop.row, ligatures.row),
+    section("editor", "Editor", row("Code font size (px)", stepper, undefined, codeSize), wrap.row, suggest.row, enterTop.row, ligatures.row, vim.row),
     section(
       "running",
       "Running programs",
@@ -377,6 +382,7 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
     suggest.input.checked = now.suggestOnTyping;
     enterTop.input.checked = now.enterAcceptsTop;
     ligatures.input.checked = ligaturesOn();
+    vim.input.checked = now.vimMode;
     timeLimit.value = String(now.timeLimitS);
     outputLimit.value = String(now.outputLimitK);
     cStd.value = now.cStd;

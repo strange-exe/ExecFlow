@@ -51,9 +51,35 @@ export function shortcutKeys(mac = isMac()) {
   };
 }
 
-export function shortcutGroups(mac = isMac()): { title: string; rows: [string, string][] }[] {
+/**
+ * What changes while the Vim keys are on (Developer profile; src/editor/vim-mode.ts). Shown only
+ * then, so a learner's list is unchanged. Esc leaves Insert or Visual mode; in Normal mode Vim lets
+ * Esc through, so "Esc then Tab" still leaves the editor (WCAG 2.1.2). The app's keys pass through
+ * Vim (Ctrl P too: vim-mode.ts takes it out of Vim's keys). On Windows and Linux Vim's Normal mode
+ * takes some Ctrl keys the editor uses; on macOS the editor's keys are Cmd, which Vim leaves alone.
+ */
+function vimGroup(mac: boolean): { title: string; rows: [string, string][] } {
   const k = shortcutKeys(mac);
-  return [
+  return {
+    title: "Vim keys",
+    rows: [
+      ["Esc", "Insert or Visual mode back to Normal mode"],
+      ["Esc then Tab", "Leave the editor from Normal mode (from Insert mode: Esc, Esc, then Tab)"],
+      [`${k.run} or ${k.save} or ${k.search} or F1`, "Still run, save, search and show the commands, in every mode"],
+      [k.tabFocus, "Still turns Tab-moves-focus on or off, in every mode"],
+      ...(mac
+        ? []
+        : [[
+          "Ctrl Space or Ctrl F or Ctrl D or Ctrl A or Ctrl V or Ctrl Y",
+          "In Normal and Visual mode, Vim's own keys (in Insert mode, the editor's: suggestions, find, next match, select all, paste, redo)",
+        ] as [string, string]]),
+    ],
+  };
+}
+
+export function shortcutGroups(mac = isMac(), options: { vim?: boolean } = {}): { title: string; rows: [string, string][] }[] {
+  const k = shortcutKeys(mac);
+  const groups: { title: string; rows: [string, string][] }[] = [
     {
       title: "Search",
       rows: [
@@ -134,6 +160,7 @@ export function shortcutGroups(mac = isMac()): { title: string; rows: [string, s
       ],
     },
   ];
+  return options.vim ? [...groups, vimGroup(mac)] : groups;
 }
 
 /** The palette's keys live in palette-keys.ts (the window's key handler needs them on a first visit). */
@@ -151,25 +178,39 @@ function keysToNodes(keys: string): (Node | string)[] {
   return keyParts(keys).flatMap((p): (Node | string)[] => (p.word ? [p.word] : p.caps!.map((k) => h("kbd", { class: "keycap" }, k))));
 }
 
-export function createShortcutsDialog(): { open(opener?: HTMLElement): void } {
+/** `vim`: whether the Vim keys are on now (read at each opening: their rows show only then). */
+export function createShortcutsDialog(options: { vim?: () => boolean } = {}): { open(opener?: HTMLElement): void } {
   const { dialog, body } = dialogShell("shortcuts", "Keyboard shortcuts");
   // One grid for every group (each list is a subgrid of it), so every description starts at the
   // same x, however wide one group's keys are.
   const grid = h("div", { class: "shortcut-grid" });
-  for (const group of shortcutGroups()) {
-    grid.append(
-      h("h3", { class: "section-title" }, group.title),
-      h(
-        "dl",
-        { class: "shortcut-list" },
-        ...group.rows.flatMap(([keys, what]) => [
-          // "Esc then Tab" is a sequence and "Down or Up" a choice: keycaps with the word between them.
-          h("dt", null, ...keysToNodes(keys)),
-          h("dd", null, what),
-        ]),
-      ),
-    );
-  }
+  let shownVim: boolean | null = null;
+  const fill = () => {
+    const vim = options.vim?.() ?? false;
+    if (vim === shownVim) return;
+    shownVim = vim;
+    grid.replaceChildren();
+    for (const group of shortcutGroups(isMac(), { vim })) {
+      grid.append(
+        h("h3", { class: "section-title" }, group.title),
+        h(
+          "dl",
+          { class: "shortcut-list" },
+          ...group.rows.flatMap(([keys, what]) => [
+            // "Esc then Tab" is a sequence and "Down or Up" a choice: keycaps with the word between them.
+            h("dt", null, ...keysToNodes(keys)),
+            h("dd", null, what),
+          ]),
+        ),
+      );
+    }
+  };
+  fill();
   body.append(grid);
-  return { open: (opener) => openModal(dialog, dialog.querySelector<HTMLElement>(".icon-btn"), opener) };
+  return {
+    open: (opener) => {
+      fill();
+      openModal(dialog, dialog.querySelector<HTMLElement>(".icon-btn"), opener);
+    },
+  };
 }

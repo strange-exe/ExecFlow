@@ -32,7 +32,8 @@ import { Runtimes, runtimeOf, type RuntimeKind } from "./run";
 import { dropStash, readStash, textHash, writeStash } from "./recover";
 import { callSiteMarks, diagnosticLine } from "./run-diagnostics";
 import { leftOutWords, mainToOffer, phaseLabel } from "./run-words";
-import { buildOptions, createSettingsStore, runLimits } from "./settings";
+import { buildOptions, createSettingsStore, runLimits, vimKeysOn } from "./settings";
+import { mountVimKeys } from "./vim-keys";
 import { whatsNew } from "../about/whats-new";
 import { paletteKey } from "./palette-keys";
 import { createSnippetCapture } from "./snippet-image";
@@ -112,9 +113,16 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   L.onSay((words) => notice.show(words, { tone: "info" }));
   const problemsView = new ProblemsView();
   L.problemsPanel.append(problemsView.element);
-  L.editorPanel.append(
-    h("span", { id: "editor-help", hidden: true }, `Tab indents. To move on, press Escape and then Tab (Escape first closes suggestions or clears a selection), or press ${isMac() ? "Shift Option M" : "Control M"} so that Tab moves the focus. With code selected, Shift F10 opens its menu.`),
-  );
+  const editorHelp = h("span", { id: "editor-help", hidden: true }, `Tab indents. To move on, press Escape and then Tab (Escape first closes suggestions or clears a selection), or press ${isMac() ? "Shift Option M" : "Control M"} so that Tab moves the focus. With code selected, Shift F10 opens its menu.`);
+  L.editorPanel.append(editorHelp);
+  // The Vim keys (Developer profile, off by default): their chunk loads only once they are on.
+  const vimKeys = mountVimKeys({
+    settings,
+    status: L.status.vim,
+    help: editorHelp,
+    say: (text) => announcer.say(text),
+    failed: (message) => notice.show(message),
+  });
   root.style.setProperty("--code-size", `${settings.get().codeSize}px`);
   try {
     output.stdin.value = sessionStorage.getItem(STDIN_KEY) ?? "";
@@ -275,6 +283,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
         // said where it is needed, not only in the Shortcuts dialog). CodeMirror keeps attributes
         // it didn't set, so this one stays across files.
         manager.view?.contentDOM.setAttribute("aria-describedby", "editor-help");
+        vimKeys.attach(manager);
         return manager;
       },
       (e: unknown) => {
@@ -2164,7 +2173,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   // The Shortcuts list is a chunk of its own, built on its first opening (a first visit doesn't need
   // its table; the budget in design.spec), and fetched early on a sign of intent, as the palette is.
   let shortcutsDialog: Promise<{ open(opener?: HTMLElement): void }> | null = null;
-  const loadShortcuts = () => (shortcutsDialog ??= import("./shortcuts").then((m) => m.createShortcutsDialog()).catch((e: unknown) => {
+  const loadShortcuts = () => (shortcutsDialog ??= import("./shortcuts").then((m) => m.createShortcutsDialog({ vim: () => vimKeysOn(settings.get()) })).catch((e: unknown) => {
     shortcutsDialog = null;
     throw e;
   }));

@@ -309,6 +309,12 @@ export const fileConf = new Compartment();
 export const readOnlyConf = new Compartment();
 /** User preferences that need reconfiguration (line wrapping, suggestions while typing, Enter accepts the top suggestion). */
 export const prefsConf = new Compartment();
+/**
+ * An optional key scheme over the editor's own keys: empty, or the Vim keys (Developer profile,
+ * Settings; the extension comes from src/editor/vim-mode.ts, a chunk of its own). Like prefsConf
+ * it is reconciled into every file's state when the file is shown (EditorManager.setKeys).
+ */
+export const keysConf = new Compartment();
 
 export const READ_ONLY: Extension = EditorState.readOnly.of(true);
 export const WRITABLE: Extension = [];

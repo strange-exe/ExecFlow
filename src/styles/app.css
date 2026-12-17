@@ -2125,7 +2125,7 @@ input.switch {
   .statusbar > .runtime .icon { width: var(--icon-sm); height: var(--icon-sm); }
   .statusbar > .runtime > span { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; }
   .statusbar > .theme-status { height: 24px; min-height: 24px; margin: 0; padding: 0 var(--s2); border-radius: 4px; font: inherit; }
-  .workbench[data-open="false"] .statusbar > :is(#status-lang, #status-pos, .status-fact) { visibility: hidden; }
+  .workbench[data-open="false"] .statusbar > :is(#status-lang, #status-pos, #status-vim, .status-fact) { visibility: hidden; }
 
   /* Thin scrollbars on the boards' scrollers (the code, the chart, the output and the problems), so
      two system bars don't meet at the seam: the thumb in the control edge's colour (3:1 on the board
