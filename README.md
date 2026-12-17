@@ -208,7 +208,9 @@ anywhere outside the code and text fields (inside the code, Ctrl+/ comments the 
 know first, with Cmd for Ctrl on macOS:
 
 - Ctrl+Enter runs the open file, Ctrl+. stops it, Ctrl+S saves now (and syncs once connected).
-- Ctrl+P searches the files and commands; F1 or Ctrl+Shift+P the commands only.
+- Ctrl+P searches the files and commands; F1 or Ctrl+Shift+P the commands only. "Report a problem..."
+  there shows the app version, what your browser reports about itself, the open file's language and
+  whether Python and the C/C++ pack are downloaded, to copy into a new GitHub issue (it sends nothing).
 - Tab indents in the code, also right after Esc closes the suggestions. To move on, press Esc and
   then Tab (Esc first closes suggestions, ends a snippet or clears a selection, so press it again),
   or Ctrl+M (Shift+Alt+M on macOS) so that Tab moves the focus.

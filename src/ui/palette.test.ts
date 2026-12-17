@@ -100,6 +100,30 @@ describe("the commands", () => {
     }
   });
 
+  it("Report a problem... is a Help command with no key, there with or without a file, found by bug, issue and feedback, and hands its opener on", () => {
+    const reportProblem = vi.fn();
+    for (const fileOpen of [true, false]) {
+      const command = buildCommands(api({ fileOpen: () => fileOpen, act: { reportProblem } })).find((c) => c.id === "report-problem")!;
+      expect(command, `file open: ${fileOpen}`).toMatchObject({ label: "Report a problem...", group: "Help" });
+      // Owner's rule: no keyboard shortcut for it.
+      expect(command.keys).toBeUndefined();
+      command.run(OPENER);
+    }
+    expect(reportProblem).toHaveBeenCalledTimes(2);
+    expect(reportProblem).toHaveBeenCalledWith(OPENER);
+    const commands = buildCommands(api());
+    for (const query of ["report", "bug", "issue", "feedback"]) {
+      const first = results(`>${query}`, [], [], null, commands).groups[0].options[0];
+      expect(first.kind === "command" && first.command.id, query).toBe("report-problem");
+    }
+    // "problem" is also a word of Go to the next problem and Show the problems: it finds all three.
+    const found = results(">problem", [], [], null, commands).groups[0].options.map((o) => o.kind === "command" && o.command.id);
+    expect(found).toContain("report-problem");
+    // Listed under Help with nothing typed, after the keyboard shortcuts.
+    const help = results(">", [], [], null, commands).groups.find((g) => g.title === "Help")!;
+    expect(help.options.map((o) => o.kind === "command" && o.command.id)).toEqual(["shortcuts", "report-problem"]);
+  });
+
   it("lists editor commands only with a file shown, and Stop instead of Run while a program runs", () => {
     const none = ids(buildCommands(api({ fileOpen: () => false })));
     expect(none).not.toContain("gotoLine");

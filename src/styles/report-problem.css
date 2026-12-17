@@ -1,0 +1,21 @@
+/* "Report a problem..." (src/ui/report-dialog.ts): loaded with its chunk, never on a first visit. It
+   adds no look of its own: the dialog, buttons, result line and field note are app.css's, and the
+   details box takes the text fields' border, radius and colours (the same tokens as input). The
+   buttons' height is --primary-h (44 px under a coarse pointer, tokens.css). */
+.report-details-label { display: block; margin: 0 0 var(--s1); font-weight: var(--w-label); }
+.report-details {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs-1)/var(--lh-1) var(--font-code);
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.dialog.report #report-note { margin-top: var(--s3); }
+/* The link is a button to look at (app.css .btn) and a link to a screen reader and the browser. */
+.dialog.report .dialog-actions a.btn { text-decoration: none; }

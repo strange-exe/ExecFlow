@@ -154,6 +154,8 @@ export interface PaletteApi {
     problems(): void;
     settings(opener: HTMLElement): void;
     shortcuts(opener: HTMLElement): void;
+    /** "Report a problem..." (report-dialog.ts): shows the details to copy; sends nothing. */
+    reportProblem(opener: HTMLElement): void;
     connect(): void;
     syncNow(): void;
     syncWithMessage(opener: HTMLElement): void;
@@ -337,6 +339,7 @@ export function buildCommands(api: PaletteApi): PaletteCommand[] {
   } else add("connect", "GitHub", "Connect GitHub...", () => api.act.connect(), undefined, "repository sync login");
 
   add("shortcuts", "Help", "Keyboard shortcuts", (o) => api.act.shortcuts(o), k.shortcuts, "keys help");
+  add("report-problem", "Help", "Report a problem...", (o) => api.act.reportProblem(o), undefined, "bug issue feedback broken crash error github help");
   return list.filter((c): c is PaletteCommand => c !== false);
 }
 
