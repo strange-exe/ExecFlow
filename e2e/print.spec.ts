@@ -197,7 +197,7 @@ test("5: the options are remembered on this device, cleaned when read; numbers o
   await openFromFileMenu(page);
   await dialog(page).getByRole("radio", { name: "The editor's colours" }).check();
   await dialog(page).getByRole("checkbox", { name: "Line numbers" }).uncheck();
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("codeeditor:print")))!)).toEqual({ colours: "theme", numbers: false, footer: true });
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("codeeditor:print")))!)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: false, lastRun: false });
   await printFiles(page, ["main.py"]);
   await page.emulateMedia({ media: "print" });
   const root = page.locator("#print-root");

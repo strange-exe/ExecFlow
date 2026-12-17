@@ -48,6 +48,8 @@ export class FakeElement {
 
 export const fakeDocument = {
   createElementNS: (ns: string | null, tag: string) => new FakeElement(ns, tag),
+  /** HTML elements (Save as PDF's chart headings and sentences), in the XHTML namespace as a real document makes them. */
+  createElement: (tag: string) => new FakeElement("http://www.w3.org/1999/xhtml", tag),
   createTextNode: (text: string) => new FakeText(text),
 };
 

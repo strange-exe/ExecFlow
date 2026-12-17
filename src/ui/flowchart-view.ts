@@ -25,7 +25,7 @@ import { pickOf, type Pick } from "../flowchart/picked";
 import { canCopyImages } from "../core/snippet";
 import { BRAND_MARK, tileColorAt } from "../editor/brand-mark";
 import {
-  chooseExportScale, drawExport, exportFileName, exportSize, exportSvg, footerWhat, markSpot, printColors, type ExportColors, type ExportInput, type ExportLook,
+  chooseExportScale, drawExport, exportFileName, exportSize, exportSvg, footerWhat, lookFrom, markSpot, type ExportInput, type ExportLook,
 } from "../flowchart/export";
 import { kindSwatch, LEGEND, renderChart, stepList, TRACE_LEGEND, traceSwatch } from "../flowchart/render";
 import { lastRun, onRun } from "../flowchart/last-run";
@@ -735,28 +735,8 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
   /** Where a download's link goes: the open dialog (the page behind it is inert), else the page. */
   const linkParent = () => (dialog.open ? dialog : document.body);
 
-  let probe: CanvasRenderingContext2D | null | undefined;
-  /** A CSS colour as #rrggbb (the canvas spells opaque colours so), or `fallback` when it isn't one. */
-  function hex(value: string, fallback: string): string {
-    probe ??= document.createElement("canvas").getContext("2d");
-    const v = value.trim();
-    if (!probe || !v) return fallback;
-    // Set over two different colours: an invalid value leaves each as it was, a valid one wins both.
-    const read = (base: string) => ((probe!.fillStyle = base), (probe!.fillStyle = v), String(probe!.fillStyle));
-    const [a, b] = [read("#000000"), read("#ffffff")];
-    return a === b && /^#[0-9a-f]{6}$/.test(a) ? a : fallback;
-  }
-
   /** The look at click time: Print-safe light, or the editor's theme read from the view's own tokens. */
-  function exportLook(): ExportLook {
-    const print = printColors();
-    const css = getComputedStyle(root);
-    const fonts = { codeFont: css.getPropertyValue("--font-code").trim() || "monospace", uiFont: css.getPropertyValue("--font-ui").trim() || "sans-serif" };
-    if (exportChoice === "print") return { colors: print, ...fonts };
-    const colors = { ...print };
-    for (const k of Object.keys(print) as (keyof ExportColors)[]) colors[k] = hex(css.getPropertyValue(`--${k}`), print[k]);
-    return { colors, ...fonts };
-  }
+  const exportLook = (): ExportLook => lookFrom(getComputedStyle(root), exportChoice);
 
   /** The chart on screen, ready to export (null when nothing is drawn). */
   function exportInput(): ExportInput | null {

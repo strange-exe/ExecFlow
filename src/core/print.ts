@@ -19,9 +19,16 @@ export interface PrintOptions {
   readonly numbers: boolean;
   /** The footer on every page: the file, the page number (where the browser can count pages), the date and "Made with ExecFlow". */
   readonly footer: boolean;
+  /** Each C, C++ and Python file's flowcharts after its code, one per function. Off by default: the PDF stays as it was. */
+  readonly flowchart: boolean;
+  /**
+   * Each file's last run this session after its code (and its flowcharts): the input, the output as
+   * the Output panel showed it, and the result (core/run-sheet.ts). Off by default.
+   */
+  readonly lastRun: boolean;
 }
 
-export const DEFAULT_PRINT_OPTIONS: PrintOptions = Object.freeze({ colours: "print", numbers: true, footer: true });
+export const DEFAULT_PRINT_OPTIONS: PrintOptions = Object.freeze({ colours: "print", numbers: true, footer: true, flowchart: false, lastRun: false });
 
 /** One device key of its own, like the snippet image's (a per-viewer convenience). */
 export const PRINT_OPTIONS_KEY = "codeeditor:print";
@@ -34,6 +41,8 @@ export function cleanPrintOptions(value: unknown): PrintOptions {
     colours: v.colours === "print" || v.colours === "theme" ? v.colours : d.colours,
     numbers: typeof v.numbers === "boolean" ? v.numbers : d.numbers,
     footer: typeof v.footer === "boolean" ? v.footer : d.footer,
+    flowchart: typeof v.flowchart === "boolean" ? v.flowchart : d.flowchart,
+    lastRun: typeof v.lastRun === "boolean" ? v.lastRun : d.lastRun,
   };
 }
 
@@ -159,6 +168,7 @@ export const NEXT_STEP = 'Your browser\'s print dialog opens next. Choose "Save 
 
 export type PrintMessage =
   | { readonly kind: "preparing" }
+  | { readonly kind: "charting" }
   | { readonly kind: "no-files" }
   | { readonly kind: "too-many"; readonly text: string }
   | { readonly kind: "read-failed"; readonly path: string }
@@ -170,6 +180,8 @@ export function printMessage(m: PrintMessage): { text: string; tone: "info" | "e
   switch (m.kind) {
     case "preparing":
       return { text: "Preparing the pages...", tone: "info" };
+    case "charting":
+      return { text: "Drawing the flowcharts. The first time, the flowchart tools download first.", tone: "info" };
     case "no-files":
       return { text: "Choose at least one file.", tone: "error" };
     case "too-many":
@@ -184,3 +196,62 @@ export function printMessage(m: PrintMessage): { text: string; tone: "info" | "e
       return { text: "This browser couldn't open its print dialog, so no PDF was made.", tone: "error" };
   }
 }
+
+// ---------------------------------------------------------------- the flowcharts' sentences
+
+/**
+ * Why a file, or one function of it, has no flowchart in the PDF. The code always prints; the
+ * chart's place gets one plain sentence instead (src/flowchart/print-charts.ts decides which).
+ */
+export type ChartMissing =
+  /** Not a C, C++ or Python file. */
+  | { readonly why: "language" }
+  | { readonly why: "empty" }
+  | { readonly why: "no-functions" }
+  /** The whole file is past the engine's limits (size, parse time): its words. */
+  | { readonly why: "file-too-big"; readonly detail: string }
+  /** One function is past the limits (steps, nesting, routing): its words ("it has more than 400 steps"). */
+  | { readonly why: "too-big"; readonly detail: string }
+  /** The language's parser files couldn't be downloaded (offline before they were kept). `language`: its name. */
+  | { readonly why: "load-failed"; readonly language: string }
+  /** The flowchart code itself couldn't be loaded (a lazy chunk, offline). */
+  | { readonly why: "unavailable" }
+  | { readonly why: "timeout" }
+  | { readonly why: "failed" }
+  /** The student chose "Print without flowcharts" while they were being drawn. */
+  | { readonly why: "skipped" }
+  | { readonly why: "cap"; readonly cap: number }
+  /** Too wide to print readably: the steps are listed as text instead of the drawing. */
+  | { readonly why: "too-wide" };
+
+export function chartMissing(m: ChartMissing): string {
+  switch (m.why) {
+    case "language":
+      return "No flowchart: flowcharts are drawn for C, C++ and Python files.";
+    case "empty":
+      return "No flowchart: this file is empty.";
+    case "no-functions":
+      return "No flowchart: this file has no functions yet.";
+    case "file-too-big":
+      return `No flowchart: this file is too big for a flowchart (${m.detail}).`;
+    case "too-big":
+      return `No flowchart: ${m.detail.replace(/^it /, "this function ").replace(/^its /, "this function's ")}.`;
+    case "load-failed":
+      return `No flowchart: the ${m.language} flowchart tools couldn't be downloaded. Connect to the internet, then save the PDF again.`;
+    case "unavailable":
+      return "No flowchart: the flowchart tools couldn't load. Check the connection, then save the PDF again.";
+    case "timeout":
+      return "No flowchart: it took too long to draw.";
+    case "failed":
+      return "No flowchart: it couldn't be drawn.";
+    case "skipped":
+      return "No flowchart: the PDF was made without waiting for it.";
+    case "cap":
+      return `No flowchart: one PDF holds up to ${m.cap} flowcharts.`;
+    case "too-wide":
+      return "This flowchart is too wide to print at a readable size, so its steps are listed as text.";
+  }
+}
+
+/** Above a file's charts when its code has a syntax mistake (the Flowchart view's banner, for paper). */
+export const chartSyntaxNote = (line: number): string => `Line ${line} has a mistake, so these flowcharts may be incomplete.`;

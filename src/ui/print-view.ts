@@ -32,8 +32,17 @@ export interface Layout {
   readonly title: string;
 }
 
-/** The print layout of `files` with `options`, not yet in the page. */
-export function buildLayout(files: readonly PrintedFile[], options: PrintOptions, at: { date: string; boxes: boolean; font: string }): Layout {
+/**
+ * The print layout of `files` with `options`, not yet in the page. `charts`: per file (same order),
+ * the nodes printed after its code (its flowcharts, built by flowchart/print-charts.ts, then its
+ * last run, by print-run.ts).
+ */
+export function buildLayout(
+  files: readonly PrintedFile[],
+  options: PrintOptions,
+  at: { date: string; boxes: boolean; font: string },
+  charts: readonly (readonly Node[])[] | null = null,
+): Layout {
   const root = h("div", {
     class: "print-root", id: "print-root", "aria-hidden": "true",
     "data-colours": options.colours, "data-numbers": String(options.numbers), "data-boxes": String(at.boxes),
@@ -52,7 +61,7 @@ export function buildLayout(files: readonly PrintedFile[], options: PrintOptions
     const table = h("table", { class: "print-table" });
     if (options.footer) table.append(h("tfoot", { class: "print-foot" }, h("tr", null, h("td", { colspan: "2" }, fallbackFooter(file.path, at.date)))));
     table.append(h("tbody", null, ...rows));
-    const section = h("section", { class: "print-file", "data-path": file.path }, h("h1", { class: "print-path" }, file.path), table);
+    const section = h("section", { class: "print-file", "data-path": file.path }, h("h1", { class: "print-path" }, file.path), table, ...(charts?.[i] ?? []));
     section.style.setProperty("tab-size", String(file.tabSize));
     // A named page per file, so its margin boxes can say its path (pageRules).
     if (options.footer) section.style.setProperty("page", pageName(i));
