@@ -75,15 +75,15 @@ test("1: the Flowchart option is off by default, a labelled checkbox reached by 
   await openDialog(page);
   await expect(option(page)).not.toBeChecked();
   await expect(option(page)).toHaveAccessibleDescription("After each C, C++ or Python file: one chart per function.");
-  // The keyboard path of its siblings: Line numbers, then Flowchart, then the footer.
+  // The keyboard path of its siblings: Line numbers, then Flowchart, then Output of the last run.
   await dialog(page).getByRole("checkbox", { name: "Line numbers" }).focus();
   await page.keyboard.press("Tab");
   await expect(option(page)).toBeFocused();
   await page.keyboard.press("Space");
   await expect(option(page)).toBeChecked();
   await page.keyboard.press("Tab");
-  await expect(dialog(page).getByRole("checkbox", { name: '"Made with ExecFlow" footer' })).toBeFocused();
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("codeeditor:print")))!)).toEqual({ colours: "print", numbers: true, footer: true, flowchart: true });
+  await expect(dialog(page).getByRole("checkbox", { name: "Output of the last run" })).toBeFocused();
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("codeeditor:print")))!)).toEqual({ colours: "print", numbers: true, footer: true, flowchart: true, lastRun: false });
   const axe = await new AxeBuilder({ page }).include("#pdf-dialog").withTags(AXE_TAGS).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
   await page.keyboard.press("Escape");

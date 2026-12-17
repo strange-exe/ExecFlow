@@ -43,6 +43,7 @@ import type { CodeLinkDeps } from "./code-link-dialog";
 import { onLinkFragment, type LinkFragment } from "./link-fragment";
 import type { ChartHost, FlowchartView } from "./flowchart-view";
 import { noteRun } from "../flowchart/last-run";
+import type { RunRecord } from "./print-run";
 import { createRunStepper } from "./run-stepper";
 import { FileTree } from "./tree";
 import { starterText, type TreeNode } from "./tree-model";
@@ -1281,10 +1282,21 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   /** Files renamed (to) or deleted (null) while a program runs: its diagnostics follow them. */
   let runMoves: Map<WsPath, WsPath | null> | null = null;
   const SAME_GESTURE_MS = 400;
+  /**
+   * Save as PDF's "Output of the last run": each file's last finished run this session (print-run.ts
+   * reads it). In memory only, never stored or synced; it follows renames, goes with a delete, and
+   * is dropped by "Sign out and clear this computer".
+   */
+  const runRecords = new Map<WsPath, RunRecord>();
 
   function recordMove(from: WsPath, to: WsPath | null) {
-    // A file's arguments follow its rename and go with its delete (as they do in storage).
+    // A file's arguments follow its rename and go with its delete (as they do in storage); so does its last run.
     output.argsMoved(from, to);
+    for (const [path, record] of [...runRecords]) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      runRecords.delete(path);
+      if (to !== null) runRecords.set(to + path.slice(from.length), record);
+    }
     // The file Run waited for is gone from its path: the waiting press goes with it.
     if (runAfterPack && (runAfterPack.path === from || runAfterPack.path.startsWith(from + "/"))) dropPackRun();
     if (!runMoves) return;
@@ -1330,9 +1342,16 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     }
   }
 
-  /** The finished run's file (where it is now, if it moved meanwhile), and whether the run failed. */
-  function finishedRun(path: WsPath, failed: boolean, moves: Map<WsPath, WsPath | null>) {
+  /**
+   * The finished run's file (where it is now, if it moved meanwhile), and whether the run failed.
+   * Its record for Save as PDF takes copies of the Output panel's log and of the header's result as
+   * the run left them.
+   */
+  function finishedRun(path: WsPath, failed: boolean, moves: Map<WsPath, WsPath | null>, given: Pick<RunRecord, "stdin" | "args" | "code">) {
     lastRun = { path: moves.get(path) ?? path, failed };
+    const now = moves.has(path) ? moves.get(path) : path;
+    const receipt = document.getElementById("receipt");
+    if (now) runRecords.set(now, { ...given, log: output.console.cloneNode(true), receipt: receipt && receipt.cloneNode(true), at: Date.now() });
   }
 
   /**
@@ -1493,9 +1512,11 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     setRunning("running");
     output.setPhase(lang === "python" ? "running" : "compiling", lang === "python" ? "Running" : "Compiling");
     announcer.say(`Running ${nameOf(file.path)}.`);
+    // What this run is given and runs, for its record (Save as PDF's "Output of the last run").
+    const given = { stdin: output.stdin.value, args: args.shown, code: byPath.get(file.path)?.text ?? "" };
     try {
       const { result, summary } = await runtimes.run(
-        { lang, entry: file.path, files: [...byPath.values()], stdin: output.stdin.value, args: args.args, limits: runLimits(current), build: buildOptions(current) },
+        { lang, entry: file.path, files: [...byPath.values()], stdin: given.stdin, args: args.args, limits: runLimits(current), build: buildOptions(current) },
         {
           onOutput: (stream, text) => output.write(stream, text),
           onPhase: (phase, detail, progress) => output.setPhase(phase, phaseLabel(phase, detail, lang, progress)),
@@ -1569,14 +1590,14 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       // A file without main() whose folder has a program: offer to run that one (B13).
       const program = mainToOffer(result);
       if (program) output.offerMain({ path: program, run: () => void runOffered(program) });
-      finishedRun(file.path, failed, moves);
+      finishedRun(file.path, failed, moves, given);
       announcer.say(announcement(result, summary, file.path, current.timeLimitS));
       void saveWritten(result.written, parentOf(file.path));
     } catch (e) {
       noteRun(file.id, "", undefined); // no run, no path: the chart drops the last one's
       ed.cancelBuild(ticket);
       output.fail(errorText(e));
-      finishedRun(file.path, true, moves);
+      finishedRun(file.path, true, moves, given);
       announcer.say(`Couldn't run: ${errorText(e)}`);
     } finally {
       setRunning("idle");
@@ -2259,6 +2280,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
             const state = id ? editors.state(id) : null;
             return { path, state, text: state ? state.doc.toString() : await store.readFile(ws, path) };
           },
+          lastRun: (path) => runRecords.get(path) ?? null,
           // Should the file list have been hidden meanwhile (Files, or the phone's drawer), focus
           // goes to Files, not to a hidden More file actions.
           app: root, notice, storage, returnTo: () => (opener && opener.getClientRects().length === 0 ? L.drawerToggle : opener),
@@ -2465,6 +2487,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     });
     if (!ok) return;
     root.dataset.state = "clearing";
+    runRecords.clear();
     // Every other tab drops its files and ends its own sign-in now (clearedElsewhere), so none of
     // them keeps the database open, or a token in memory, once this tab has gone.
     tab?.notifyCleared();
@@ -2497,6 +2520,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   function clearedElsewhere(): Promise<void> {
     wiped ??= (async () => {
       root.dataset.state = "clearing";
+      runRecords.clear(); // the last student's program output goes with their files
       // Dialogs and menus live on document.body, outside root: Settings, Share, the repository
       // picker or the palette would otherwise stay open on the last student's work (a confirm
       // left open settles as "no"). Nothing opens again: the keys, the palette and code links

@@ -21,9 +21,14 @@ export interface PrintOptions {
   readonly footer: boolean;
   /** Each C, C++ and Python file's flowcharts after its code, one per function. Off by default: the PDF stays as it was. */
   readonly flowchart: boolean;
+  /**
+   * Each file's last run this session after its code (and its flowcharts): the input, the output as
+   * the Output panel showed it, and the result (core/run-sheet.ts). Off by default.
+   */
+  readonly lastRun: boolean;
 }
 
-export const DEFAULT_PRINT_OPTIONS: PrintOptions = Object.freeze({ colours: "print", numbers: true, footer: true, flowchart: false });
+export const DEFAULT_PRINT_OPTIONS: PrintOptions = Object.freeze({ colours: "print", numbers: true, footer: true, flowchart: false, lastRun: false });
 
 /** One device key of its own, like the snippet image's (a per-viewer convenience). */
 export const PRINT_OPTIONS_KEY = "codeeditor:print";
@@ -37,6 +42,7 @@ export function cleanPrintOptions(value: unknown): PrintOptions {
     numbers: typeof v.numbers === "boolean" ? v.numbers : d.numbers,
     footer: typeof v.footer === "boolean" ? v.footer : d.footer,
     flowchart: typeof v.flowchart === "boolean" ? v.flowchart : d.flowchart,
+    lastRun: typeof v.lastRun === "boolean" ? v.lastRun : d.lastRun,
   };
 }
 

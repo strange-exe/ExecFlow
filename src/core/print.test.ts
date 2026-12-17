@@ -9,26 +9,32 @@ const cp = (n: number) => String.fromCodePoint(n);
 const unescape = (text: string) => text.replace(/\\([0-9a-f]{1,6}) /g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)));
 
 describe("print options", () => {
-  it("default to the print-safe ink with line numbers and the footer on, and no flowcharts (the output before they existed)", () => {
-    expect(DEFAULT_PRINT_OPTIONS).toEqual({ colours: "print", numbers: true, footer: true, flowchart: false });
+  it("default to the print-safe ink with line numbers and the footer on, and no flowcharts or run output (the output before they existed)", () => {
+    expect(DEFAULT_PRINT_OPTIONS).toEqual({ colours: "print", numbers: true, footer: true, flowchart: false, lastRun: false });
     expect(PRINT_OPTIONS_KEY).toBe("codeeditor:print");
   });
 
   it("are cleaned field by field (the migration too): odd values fall back, unknown keys go", () => {
     expect(cleanPrintOptions({})).toEqual(DEFAULT_PRINT_OPTIONS);
-    expect(cleanPrintOptions({ colours: "neon", numbers: "no", footer: 0, flowchart: "yes", x: 1 })).toEqual(DEFAULT_PRINT_OPTIONS);
-    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false, flowchart: true })).toEqual({ colours: "theme", numbers: false, footer: false, flowchart: true });
+    expect(cleanPrintOptions({ colours: "neon", numbers: "no", footer: 0, flowchart: "yes", lastRun: 1, x: 1 })).toEqual(DEFAULT_PRINT_OPTIONS);
+    for (const odd of ["true", null, [], {}]) expect(cleanPrintOptions({ lastRun: odd }).lastRun).toBe(false);
+    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false, flowchart: true, lastRun: true })).toEqual({ colours: "theme", numbers: false, footer: false, flowchart: true, lastRun: true });
     // Options stored before the flowchart existed keep their choices and get it off.
-    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false })).toEqual({ colours: "theme", numbers: false, footer: false, flowchart: false });
+    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false })).toEqual({ colours: "theme", numbers: false, footer: false, flowchart: false, lastRun: false });
+    // Options stored before the run output existed parse unchanged, with it off.
+    expect(cleanPrintOptions({ colours: "print", numbers: true, footer: false, flowchart: true })).toEqual({ colours: "print", numbers: true, footer: false, flowchart: true, lastRun: false });
     for (const odd of [null, [], "text", 3]) expect(cleanPrintOptions(odd)).toEqual(DEFAULT_PRINT_OPTIONS);
   });
 
   it("read and write through storage that may throw or hold junk", () => {
     const data = new Map<string, string>();
     const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
-    writePrintOptions(storage, { colours: "theme", numbers: false, footer: true, flowchart: true });
-    expect(JSON.parse(data.get(PRINT_OPTIONS_KEY)!)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true });
-    expect(readPrintOptions(storage)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true });
+    writePrintOptions(storage, { colours: "theme", numbers: false, footer: true, flowchart: true, lastRun: true });
+    expect(JSON.parse(data.get(PRINT_OPTIONS_KEY)!)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true, lastRun: true });
+    expect(readPrintOptions(storage)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true, lastRun: true });
+    // A device's options saved by the release before this one read back as they were.
+    data.set(PRINT_OPTIONS_KEY, JSON.stringify({ colours: "theme", numbers: false, footer: true, flowchart: true }));
+    expect(readPrintOptions(storage)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true, lastRun: false });
     data.set(PRINT_OPTIONS_KEY, "{not json");
     expect(readPrintOptions(storage)).toEqual(DEFAULT_PRINT_OPTIONS);
     const throwing = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("SecurityError"); } };

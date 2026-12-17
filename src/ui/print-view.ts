@@ -34,7 +34,8 @@ export interface Layout {
 
 /**
  * The print layout of `files` with `options`, not yet in the page. `charts`: per file (same order),
- * the nodes printed after its code (its flowcharts, built by flowchart/print-charts.ts).
+ * the nodes printed after its code (its flowcharts, built by flowchart/print-charts.ts, then its
+ * last run, by print-run.ts).
  */
 export function buildLayout(
   files: readonly PrintedFile[],

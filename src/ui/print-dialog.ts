@@ -4,8 +4,9 @@
 // editor/print-render.ts) is fetched when the dialog opens and used on the primary action. Built per
 // opening and removed on close. With the "Flowchart" option, the files' flowcharts are drawn after
 // the code is ready (ui/print-charts.ts, a lazy chunk of its own) and printed after each file's code.
-// State attributes for tests: the dialog's data-state ("ready", "preparing", "charting"), #app
-// data-print and data-prints (print-view.ts).
+// With "Output of the last run", each file's last run this session follows (ui/print-run.ts), from
+// the record the workbench keeps in memory. State attributes for tests: the dialog's data-state
+// ("ready", "preparing", "charting"), #app data-print and data-prints (print-view.ts).
 import "../styles/print.css";
 import { editorLanguage } from "../core/languages";
 import { nameOf, parentOf } from "../core/paths";
@@ -18,6 +19,7 @@ import { closesDialog, dialogShell, openModal } from "./dialogs";
 import { h } from "./dom";
 import { icon } from "./icons";
 import type { Notice } from "./notice";
+import { runSection, type RunRecord } from "./print-run";
 import { buildLayout, drawsMarginBoxes, footerDate, printLayout } from "./print-view";
 
 export interface PrintDialogArgs {
@@ -35,6 +37,8 @@ export interface PrintDialogArgs {
   readonly returnTo: HTMLElement | (() => HTMLElement | null) | null;
   /** window.print, swappable (print-view.ts PrintRun). */
   readonly print?: () => void;
+  /** A file's last finished run this session, or null (the workbench's in-memory record). */
+  readonly lastRun?: (path: string) => RunRecord | null;
 }
 
 let open = false;
@@ -93,6 +97,7 @@ export function openPrintDialog(args: PrintDialogArgs): void {
   };
   const numbers = box("pdf-numbers", options.numbers, "Line numbers");
   const flowchart = box("pdf-flowchart", options.flowchart, "Flowchart", "After each C, C++ or Python file: one chart per function.");
+  const lastRun = box("pdf-run", options.lastRun, "Output of the last run", "After each file: the input, output and result of its last run since ExecFlow was opened.");
   const footer = box(
     "pdf-footer", options.footer, `"${MADE_WITH}" footer`,
     boxes ? `On every page: the file, the page number, the date and "${MADE_WITH}".` : `The file, the date and "${MADE_WITH}". This browser can't number the pages.`,
@@ -103,7 +108,7 @@ export function openPrintDialog(args: PrintDialogArgs): void {
       "div",
       { class: "pdf-options" },
       h("fieldset", null, h("legend", null, "Colours"), printRadio.row, themeRadio.row),
-      h("fieldset", null, h("legend", null, "Show"), numbers.row, flowchart.row, footer.row),
+      h("fieldset", null, h("legend", null, "Show"), numbers.row, flowchart.row, lastRun.row, footer.row),
     ),
   );
 
@@ -118,10 +123,11 @@ export function openPrintDialog(args: PrintDialogArgs): void {
   const changed = () => {
     options = cleanPrintOptions({
       colours: themeRadio.input.checked ? "theme" : "print", numbers: numbers.input.checked, footer: footer.input.checked, flowchart: flowchart.input.checked,
+      lastRun: lastRun.input.checked,
     });
     writePrintOptions(args.storage, options);
   };
-  for (const input of [printRadio.input, themeRadio.input, numbers.input, flowchart.input, footer.input]) input.addEventListener("change", changed);
+  for (const input of [printRadio.input, themeRadio.input, numbers.input, flowchart.input, lastRun.input, footer.input]) input.addEventListener("change", changed);
   /** Stops the flowcharts being drawn (null when none are). */
   let stopCharts: (() => void) | null = null;
   skip.addEventListener("click", () => stopCharts?.());
@@ -172,7 +178,9 @@ export function openPrintDialog(args: PrintDialogArgs): void {
           return fail({ kind: "read-failed", path });
         }
       }
-      const problem = choiceProblem(sources.map((s) => (s.state ? s.state.doc.lines : s.text.split("\n").length)));
+      // Each file's last run (built now: it only reads the kept record), its lines counted with the code's.
+      const runs = options.lastRun ? sources.map((s) => runSection(args.lastRun?.(s.path) ?? null, s.path, s.state ? s.state.doc.toString() : s.text)) : null;
+      const problem = choiceProblem(sources.map((s, i) => (s.state ? s.state.doc.lines : s.text.split("\n").length) + (runs?.[i].lines ?? 0)));
       if (problem) {
         showError({ kind: "too-many", text: problem });
         return fail(null);
@@ -192,7 +200,9 @@ export function openPrintDialog(args: PrintDialogArgs): void {
       const charts = options.flowchart ? await drawCharts(sources) : null;
       if (!dialog.open) return; // closed while the flowcharts were drawn: nothing prints
       const font = getComputedStyle(document.body).fontFamily;
-      const layout = buildLayout(printed, options, { date: footerDate(new Date()), boxes, font }, charts);
+      // After each file's code: its flowcharts, then its last run.
+      const after = charts || runs ? sources.map((_, i) => [...(charts?.[i] ?? []), ...(runs ? [runs[i].element] : [])]) : null;
+      const layout = buildLayout(printed, options, { date: footerDate(new Date()), boxes, font }, after);
       const partial = printed.filter((f) => f.partial).map((f) => f.path);
       // The dialog closes first, so the app is what's left behind the print dialog and focus goes back where it was.
       dialog.close();

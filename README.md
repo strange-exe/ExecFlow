@@ -65,7 +65,19 @@ and logs nothing, and syncing never goes through it.
   and headed "continued", and one too wide to read is printed as its steps in words. A file with no
   chart (another type, too big, or the flowchart tools couldn't download) prints its code with one
   sentence saying why. The first time, the flowchart tools download first (the dialog says so, and
-  "Print without flowcharts" prints the code at once); after that it works offline too.
+  "Print without flowcharts" prints the code at once); after that it works offline too. Tick
+  Output of the last run (off by default) for a lab sheet's sample run: after each file's code
+  (and its flowcharts), its last run since ExecFlow was opened, under "Output of the last run":
+  the command-line arguments, the input given in the Input box and each line typed while it ran
+  (in order), the output exactly as the Output panel showed it, in the code's font and wrapped
+  like its long lines (error output has a bar at the left, typed input is bold and underlined),
+  and the result with the run's date and time. If the code has changed since that run, one
+  sentence says the output is from an earlier version; a file not run since ExecFlow was opened
+  says so. Past 500 lines or 40,000 characters only the end of the output is printed, with a
+  sentence saying how much was left out (input keeps its first 200 lines or 10,000 characters).
+  Hidden and direction characters in the output print as visible tags such as [U+202E]. The run
+  is kept in memory only: it is never saved or synced, and is gone after a reload or "Sign out
+  and clear this computer".
 - Share link... (a file's menu in the list, More file actions, and the search): a code link that
   carries the file inside the link (no account needed), or, with GitHub connected, a link to the
   file in your repository or a secret gist. See [Sharing a file](#sharing-a-file).
