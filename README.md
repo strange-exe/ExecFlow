@@ -31,6 +31,16 @@ and logs nothing, and syncing never goes through it.
   path, `/workspace/main.py`); in C and C++ `argv[0]` is the file's name without its extension
   (`main` for main.c) and the arguments follow. At most 100 arguments and 4,096 characters; an
   unclosed quote is shown at the field, and Run explains it instead of running.
+- Practice checks: the console's Checks tab keeps named cases for the open file (the input it
+  reads, its arguments and the output it should print) in `<file>.cases.json` beside it, an
+  ordinary file that follows a rename, goes with a delete and syncs and exports like any other.
+  Run checks runs every case in turn with the same time and output limits as Run (C and C++ build
+  once; a build error is reported once), and each case says Passed, Failed, Timed out or Runtime
+  error. A failure shows its output and the expected output line by line, labelled in words. A case
+  passes when the output matches line by line; spaces and tabs at a line's end, Windows line
+  endings and one final newline don't count, and any of them that differ are named. "Use the last
+  run" saves the last run that ended without an error as a case. A cases file that can't be read
+  is named with its problem, and nothing in it runs.
 - Works offline once it has been set up: a service worker keeps the app. It starts when Python has
   loaded, or a minute into the first visit, or when the C/C++ pack downloads. Python itself (about
   13.5 MB) downloads the first time a Python file is opened or run, not on every first visit, and

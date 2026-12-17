@@ -4,7 +4,7 @@
 import type { EditorState } from "@codemirror/state";
 import { detectLanguage, isHeader, LANGUAGES, type LanguageId } from "../core/languages";
 import { conflictName, foldKey, isInside, joinPath, nameOf, parentOf } from "../core/paths";
-import type { EntryMeta, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
+import type { EntryMeta, RunInput, RunPhase, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
 import type { EditorManager, FileId, Problem } from "../editor/editor-manager";
 import { languageForPath, loadLanguage } from "../editor/language-support";
 import { toLineCol } from "../editor/positions";
@@ -43,6 +43,8 @@ import { TabStrip } from "./tabs";
 import type { CodeLinkDeps } from "./code-link-dialog";
 import { onLinkFragment, type LinkFragment } from "./link-fragment";
 import type { ChartHost, FlowchartView } from "./flowchart-view";
+import type { ChecksHost, ChecksView, LastRun } from "./checks-view";
+import { casesPathFor, MAX_CASE_TEXT } from "../core/cases-path";
 import { noteRun } from "../flowchart/last-run";
 import type { RunRecord } from "./print-run";
 import { createRunStepper } from "./run-stepper";
@@ -849,6 +851,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     // The stepper shows the open file's run only; the chart's redraw brings it back (if it has one).
     if (stepper.fileId() !== null && stepper.fileId() !== editors.activeId) stepper.show(null);
     chartView?.fileChanged();
+    checksView?.refresh();
     // The run strip's count names a line of the open file.
     scheduleProblems();
   }
@@ -910,6 +913,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     await refreshTree();
     renderTabs();
     renderStatus();
+    // The open file may have a new name: its checks are read from where they moved.
+    checksView?.refresh();
     persistUi();
     tree.reveal(to);
     return null;
@@ -925,6 +930,9 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
           : "The empty folder is deleted from this computer."
         : `${node.name} is deleted from this computer.`,
     ];
+    // A program's practice checks go with it (storage deletes both).
+    const cases = node.kind === "file" ? entries.find((e) => e.kind === "file" && e.path === casesPathFor(node.path)) : undefined;
+    if (cases) body.push(`Its practice checks, ${shown(nameOf(cases.path))}, are deleted with it.`);
     if (node.opaque && sync.connected()) body.push("It came from GitHub as a read-only file, so the next sync brings it back. Delete it on GitHub to remove it for good.");
     else if (sync.connected()) body.push("The next sync deletes it from the GitHub repository too (its history keeps old versions).");
     const ok = await confirmDialog({ title: `Delete ${node.name}?`, body, confirm: "Delete", danger: true });
@@ -1297,6 +1305,11 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
    * is dropped by "Sign out and clear this computer".
    */
   const runRecords = new Map<WsPath, RunRecord>();
+  /**
+   * Each file's last normal run, for the Checks tab's "Use the last run" (its input, arguments and
+   * output), or why it can't be a case. This page only.
+   */
+  const lastRuns = new Map<WsPath, LastRun | string>();
 
   function recordMove(from: WsPath, to: WsPath | null) {
     // A file's arguments follow its rename and go with its delete (as they do in storage); so does its last run.
@@ -1306,6 +1319,9 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       runRecords.delete(path);
       if (to !== null) runRecords.set(to + path.slice(from.length), record);
     }
+    const last = lastRuns.get(from);
+    lastRuns.delete(from);
+    if (last !== undefined && to !== null) lastRuns.set(to, last);
     // The file Run waited for is gone from its path: the waiting press goes with it.
     if (runAfterPack && (runAfterPack.path === from || runAfterPack.path.startsWith(from + "/"))) dropPackRun();
     if (!runMoves) return;
@@ -1446,20 +1462,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     }
     if (runtimeOf(lang) === "cpp") {
       const cpp = (await runtimes.loadCpp()).runner;
-      if (cpp.state === "checking") {
-        // The compiler worker answers "is the pack installed?" within moments of starting.
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(done, 10_000);
-          const off = cpp.subscribe((s) => {
-            if (s !== "checking") done();
-          });
-          function done() {
-            clearTimeout(timer);
-            off();
-            resolve();
-          }
-        });
-      }
+      // The compiler worker answers "is the pack installed?" within moments of starting.
+      await packChecked(cpp);
       if (cpp.state === "absent") {
         runAfterPack = { path: file.path, id: file.id };
         renderPack();
@@ -1523,11 +1527,21 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     announcer.say(`Running ${nameOf(file.path)}.`);
     // What this run is given and runs, for its record (Save as PDF's "Output of the last run").
     const given = { stdin: output.stdin.value, args: args.shown, code: byPath.get(file.path)?.text ?? "" };
+    // What this run read and printed, for "Use the last run" in the Checks tab: the Input box's text
+    // (given.stdin), then each line typed while it ran; its standard output, up to a case's length.
+    const typed: string[] = [];
+    let printed = "";
+    let printedAll = true;
     try {
       const { result, summary } = await runtimes.run(
         { lang, entry: file.path, files: [...byPath.values()], stdin: given.stdin, args: args.args, limits: runLimits(current), build: buildOptions(current) },
         {
-          onOutput: (stream, text) => output.write(stream, text),
+          onOutput: (stream, text) => {
+            output.write(stream, text);
+            if (stream !== "stdout" || !printedAll) return;
+            if (printed.length + text.length > MAX_CASE_TEXT) printedAll = false;
+            else printed += text;
+          },
           onPhase: (phase, detail, progress) => output.setPhase(phase, phaseLabel(phase, detail, lang, progress)),
           onInputRequest: () => {
             setRunning("waiting");
@@ -1538,6 +1552,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
             L.showPanelTab("output");
             if (L.narrow()) L.showView("output");
             output.waitInput((line) => {
+              if (line !== null) typed.push(line);
               setRunning("running");
               output.setPhase("running", "Running");
               runtimes.provideInput(line);
@@ -1600,6 +1615,16 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       const program = mainToOffer(result);
       if (program) output.offerMain({ path: program, run: () => void runOffered(program) });
       finishedRun(file.path, failed, moves, given);
+      const ranAs = moves.get(file.path) ?? file.path;
+      lastRuns.set(
+        ranAs,
+        result.status !== "ok"
+          ? `The last run of ${shown(nameOf(ranAs))} didn't finish without an error, so it can't be a case. Run it again first.`
+          : !printedAll
+            ? `The last run of ${shown(nameOf(ranAs))} printed more than ${MAX_CASE_TEXT.toLocaleString("en")} characters, too much for a case.`
+            : { input: given.stdin + typed.join(""), args: args.shown, output: printed },
+      );
+      checksView?.lastRunChanged();
       announcer.say(announcement(result, summary, file.path, current.timeLimitS));
       void saveWritten(result.written, parentOf(file.path));
     } catch (e) {
@@ -1876,6 +1901,165 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     else chartView?.setVisible(false);
   });
 
+  // ---------------------------------------------------------------- the Checks view
+  // Practice checks for the open file (src/ui/checks-view.ts): a lazy chunk, loaded the first time
+  // the console's Checks tab opens. The cases are an ordinary file beside the program.
+  /** Waits (up to 10 s) for the C/C++ compiler worker to say whether the pack is installed. */
+  async function packChecked(cpp: { state: string; subscribe(fn: (s: string) => void): () => void }) {
+    if (cpp.state !== "checking") return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(done, 10_000);
+      const off = cpp.subscribe((s) => {
+        if (s !== "checking") done();
+      });
+      function done() {
+        clearTimeout(timer);
+        off();
+        resolve();
+      }
+    });
+  }
+
+  /**
+   * Runs the open file once per case (Run checks): the same runner, limits and build settings as
+   * Run, Run itself becoming Stop for the whole batch. The program gets each case's input and then
+   * end of input (a check never waits for typing); what it prints is collected per case.
+   */
+  async function runChecks(
+    path: WsPath,
+    inputs: RunInput[],
+    each: (index: number, run: { result: RunResult; stdout: string; stderr: string }) => boolean | void,
+    phase: (phase: RunPhase) => void,
+  ): Promise<{ refused: string } | { early: RunResult | null }> {
+    if (runPressed) return { refused: "A program is running. Let it finish or stop it, then run the checks." };
+    const file = fileOf(editors.activeId);
+    if (!file || file.path !== path) return { refused: "Open the file again, then run its checks." };
+    const lang = detectLanguage(path)?.id;
+    if (!lang) return { refused: `${shown(nameOf(path))} isn't a Python, C or C++ file, so it can't run.` };
+    if (runtimeOf(lang) === "cpp") {
+      const cpp = (await runtimes.loadCpp()).runner;
+      await packChecked(cpp);
+      if (cpp.state === "absent" || cpp.state === "downloading") {
+        renderPack();
+        return { refused: cpp.state === "absent" ? PACK_NOTICE : "The C/C++ download is still running. Run the checks when it finishes." };
+      }
+    }
+    if (runPressed) return { refused: "A program is running. Let it finish or stop it, then run the checks." };
+    runPressed = performance.now();
+    stopAsked = false;
+    setRunning("running");
+    try {
+      await saves.flushAll();
+      const files = await store.loadRunFiles(ws, lang === "python" ? "" : parentOf(path));
+      if (stopAsked) return { refused: "Stopped before the checks started." };
+      // The code as it stands in the editor (saved by now in a tab that can write).
+      const byPath = new Map(files.map((f) => [f.path, f]));
+      for (const f of open) {
+        const text = editors.has(f.id) ? editors.text(f.id) : null;
+        if (text !== null && (byPath.has(f.path) || f.path === path)) byPath.set(f.path, { path: f.path, text });
+      }
+      let stdout = "";
+      let stderr = "";
+      const current = settings.get();
+      const early = await runtimes.runEach(
+        { lang, entry: path, files: [...byPath.values()], stdin: "", args: [], limits: runLimits(current), build: buildOptions(current) },
+        inputs,
+        {
+          onOutput: (stream, text) => {
+            if (stream === "stdout") stdout += text;
+            else if (stderr.length < 64 * 1024) stderr += text;
+          },
+          onPhase: (p) => phase(p),
+          // A case's input is all it gets: more reading is end of input.
+          onInputRequest: () => runtimes.provideInput(null),
+        },
+        (index, result) => {
+          const verdict = each(index, { result, stdout, stderr });
+          stdout = "";
+          stderr = "";
+          return verdict;
+        },
+      );
+      return { early };
+    } catch (e) {
+      return { refused: `Couldn't run the checks: ${storageMessage(e)}` };
+    } finally {
+      runPressed = 0;
+      stopAsked = false;
+      setRunning("idle");
+    }
+  }
+
+  const checksHost: ChecksHost = {
+    file: () => {
+      const file = fileOf(editors.activeId);
+      return file ? { path: file.path, runnable: Boolean(detectLanguage(file.path)) } : null;
+    },
+    canWrite,
+    explainReadOnly: () => void explainReadOnly(),
+    read: async (path) => {
+      const p = casesPathFor(path);
+      try {
+        const entry = await store.getEntry(ws, p);
+        if (!entry) return { missing: true };
+        if (entry.kind !== "file" || entry.opaque) return { error: "it isn't a text file ExecFlow can read." };
+        return { text: await store.readFile(ws, p) };
+      } catch (e) {
+        return { error: storageMessage(e) };
+      }
+    },
+    write: async (path, text, expect) => {
+      if (!canWrite()) return readOnlyText();
+      const p = casesPathFor(path);
+      await saves.flushAll();
+      try {
+        if (expect === null) await store.createFile(ws, p, text);
+        else await store.saveFile(ws, p, text, { expect });
+      } catch (e) {
+        if (e instanceof StorageError && (e.code === "changed" || e.code === "exists")) {
+          return `${shown(nameOf(p))} changed since the checks were read, so nothing was saved. Look at the cases again, then try again.`;
+        }
+        return `${shown(nameOf(p))} wasn't saved: ${storageMessage(e)}`;
+      }
+      const id = editors.idForPath(p);
+      if (id) replaceText(id, text);
+      await refreshTree();
+      return null;
+    },
+    run: runChecks,
+    stop: () => stopRun(),
+    lastRun: (path) => lastRuns.get(path) ?? `Run ${shown(nameOf(path))} first: a run that ends without an error can be saved as a case, with the input it read and the output it printed.`,
+    confirm: (title, body, confirm) => confirmDialog({ title, body, confirm, danger: true }),
+    openFile: (path) => void openFile(path, { focus: true }),
+    notice: (words) => notice.show(words, { tone: "info" }),
+    say: (words) => announcer.say(words),
+  };
+  let checksView: ChecksView | null = null;
+  let loadingChecks: Promise<ChecksView> | null = null;
+  function ensureChecks(): Promise<ChecksView> {
+    loadingChecks ??= import("./checks-view").then(
+      ({ createChecksView }) => {
+        checksView = createChecksView(checksHost);
+        L.checksPanel.replaceChildren(checksView.element);
+        return checksView;
+      },
+      (e: unknown) => {
+        L.checksPanel.replaceChildren(h("p", { class: "panel-empty", role: "status" }, "Couldn't load the checks. Check the connection, then reload the page."));
+        loadingChecks = null;
+        throw e;
+      },
+    );
+    return loadingChecks;
+  }
+  L.onPanelTabChange((tab) => {
+    if (tab !== "checks") return;
+    if (checksView) checksView.refresh();
+    else void ensureChecks().catch(() => {});
+  });
+  store.onChange((e) => {
+    if (e.ws === ws && e.paths.length && e.reason !== "sha" && e.reason !== "ui") checksView?.changed(e.paths);
+  });
+
   /** The file list's width in steps, from the More file actions menu (no dragging needed). Only
    * where the list is a column with a splitter: not on a phone, and not from 1100 px, where it is
    * the fixed-width Files popover (Flow Board S2). */
@@ -2031,6 +2215,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     // Becoming the writer: another tab may have changed files meanwhile.
     if (started && writer && !wasWriter) void reloadFromStorage("tab").then(() => recoverTyping());
     wasWriter = writer;
+    // The Checks tab's Add, Edit and Delete follow whether this tab can write.
+    checksView?.refresh();
   }
   L.bannerButton.addEventListener("click", async () => {
     L.bannerButton.disabled = true;

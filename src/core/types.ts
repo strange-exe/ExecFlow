@@ -109,6 +109,12 @@ export interface RunRequest {
   build?: BuildOptions;
 }
 
+/** One run's own input when the same program runs several times (practice checks): RunRequest's stdin and args. */
+export interface RunInput {
+  stdin: string;
+  args?: string[];
+}
+
 export type RunPhase = "downloading" | "booting" | "compiling" | "linking" | "running";
 
 export type RunStatus =

@@ -4,7 +4,7 @@
 
 import { joinPath, nameOf, splitExtension, isConflictCopy, isInside, tryNormalizePath } from "../core/paths";
 import { checkBytes, MAX_FILE_BYTES } from "../core/safety";
-import type { RunHooks, RunRequest, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
+import type { RunHooks, RunInput, RunRequest, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
 import type { FromCompiler, FromProgram, ToCompiler, ToProgram } from "./clang-protocol";
 import { checkBuildOptions, includeClosure } from "./cpp-build";
 import { cppHints } from "./hints";
@@ -251,6 +251,22 @@ export class CppRunner {
   }
 
   async run(req: RunRequest, hooks: RunHooks): Promise<RunResult> {
+    let ran!: RunResult;
+    const early = await this.runEach(req, [{ stdin: req.stdin, args: req.args }], hooks, (_, result) => {
+      ran = result;
+    });
+    return early ?? ran;
+  }
+
+  /**
+   * Builds `req`'s program once, then runs it once per input, in order, each in a fresh program
+   * worker with the same time and output limits (practice checks: a compile error is one result,
+   * never one per case). `each` gets every run's result, with the build's facts in it; returning
+   * false ends the batch there. Returns the result that ended everything before a program ran (the
+   * build failed or was stopped, the compiler couldn't start), else null. Stop ends the run in
+   * progress and the ones after it.
+   */
+  async runEach(req: RunRequest, inputs: readonly RunInput[], hooks: RunHooks, each: (index: number, result: RunResult) => boolean | void): Promise<RunResult | null> {
     if (this.active) throw new Error("a program is already running");
     if (req.lang !== "c" && req.lang !== "cpp") throw new Error(`the C/C++ runner can't run ${req.lang}`);
     const started = performance.now();
@@ -334,13 +350,29 @@ export class CppRunner {
       };
     }
 
-    // ---- phase 2: run the program in a fresh worker; only this part has the time limit ----
-    hooks.onPhase("running");
-    const run = await this.execute(req, finalPlan, finished.wasm!, hooks);
+    // ---- phase 2: run the program in a fresh worker per input; only this part has the time limit ----
+    let stoppedAll = false;
+    for (const [index, input] of inputs.entries()) {
+      if (stoppedAll) break;
+      hooks.onPhase("running");
+      const running = this.execute({ ...req, stdin: input.stdin, args: input.args }, finalPlan, finished.wasm!, hooks);
+      // Stop ends this run and every one after it (execute has just set its own stop).
+      const inner: { stop: (reason: StopReason) => void; provideInput?: (text: string | null) => void } | null = this.active;
+      this.active = {
+        stop: (why) => {
+          if (why === "stopped") stoppedAll = true;
+          inner?.stop(why);
+        },
+        provideInput: inner?.provideInput,
+      };
+      const run = await running;
+      if (run.status === "stopped") stoppedAll = true;
+      const diagnostics = [...buildDiagnostics, ...run.runtime, ...hints(run.status)];
+      if (each(index, { ...run.result, diagnostics, skipped: finalPlan.skipped, ...left, ms: { build: buildMs, run: run.result.ms.run } }) === false) stoppedAll = true;
+    }
     this.active = null;
     recycle();
-    const diagnostics = [...buildDiagnostics, ...run.runtime, ...hints(run.status)];
-    return { ...run.result, diagnostics, skipped: finalPlan.skipped, ...left, ms: { build: buildMs, run: run.result.ms.run } };
+    return null;
   }
 
   /** Waits for the pack and a booted clang; returns a finished result when the run can't go on. */

@@ -1,0 +1,118 @@
+/* The Checks tab (src/ui/checks-view.ts; a lazy chunk with its script). Tokens only, and the app's
+   own parts: the console's tool row for its bar, .btn and .field-error, the Input box's fields.
+   Reading order: 1. the bar (Run checks, Add case, Use the last run, the totals at its end), 2. the
+   rule in one quiet sentence, 3. the cases, each a row of its outcome (icon and word), its name and
+   its tools, with a failure's comparison under it. Changed lines are labelled Expected or Yours in
+   words; the band behind "Yours" is a second signal, never the only one. Nothing here moves. */
+
+.checks-view { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); color: var(--text); }
+
+/* ------------------------------------------------------------------ the bar (the tool row's look) */
+.checks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  background: var(--terminal-bg);
+  box-shadow: inset 0 -1px 0 var(--divider);
+}
+.checks-bar[hidden] { display: none; }
+.checks-view .btn.small { min-height: var(--tool); }
+/* Unavailable for now (checks-view.ts why()): enabled, so it can say why when pressed; quieter. */
+.checks-view .btn[data-why] { color: var(--text-secondary); }
+.checks-view .btn:not(.ghost)[data-why] { border-color: var(--border); }
+.checks-run[data-running="true"] .icon { color: var(--danger); }
+.checks-totals { margin: 0 0 0 auto; padding: 0 var(--s1); color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------ the body */
+.checks-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--s2) var(--s3) var(--s4); scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* Phones: the list ends with room for Run, which floats over the board's foot (as Output's log does). */
+@media (max-width: 899px) { .checks-scroll { padding-bottom: 76px; scroll-padding-bottom: 76px; } }
+.checks-rule { max-width: 75ch; margin: 0 0 var(--s2); color: var(--text-secondary); font-size: var(--fs-hint); line-height: var(--lh-hint); }
+.checks-note { max-width: 75ch; margin: 0 0 var(--s2); color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); }
+.checks-rule[hidden], .checks-note[hidden] { display: none; }
+.checks-message { margin-bottom: var(--s3); }
+.checks-message-text { display: grid; gap: var(--s1); min-width: 0; }
+.checks-message-text p { margin: 0; overflow-wrap: anywhere; }
+.checks-detail { margin: 0; font: var(--fs-2)/var(--lh-2) var(--font-code); font-weight: normal; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------------ the form */
+.checks-form {
+  display: grid;
+  gap: var(--s3);
+  max-width: 960px;
+  margin: 0 0 var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.checks-form-title { margin: 0; font-size: var(--fs-1); line-height: var(--lh-1); font-weight: var(--w-strong); overflow-wrap: anywhere; }
+.checks-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+@media (min-width: 600px) { .checks-form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); } }
+.checks-field { min-width: 0; }
+.checks-input {
+  display: block;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: 0 var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text);
+}
+.checks-input:not(.args-field) { font: inherit; }
+.checks-form :is(.checks-input, .stdin-field)[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.checks-form .field-error[hidden] { display: none; }
+.checks-form-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+/* ------------------------------------------------------------------ the cases */
+.checks-list { list-style: none; margin: 0; padding: 0; }
+.check { border-top: 1px solid var(--divider); }
+.check:last-child { border-bottom: 1px solid var(--divider); }
+.check-head {
+  display: grid;
+  grid-template-columns: minmax(8.5em, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+  min-height: var(--h-row);
+  padding: var(--s1) 0;
+}
+.check-status { display: inline-flex; align-items: center; gap: var(--s2); font-weight: var(--w-label); white-space: nowrap; }
+.check-icon { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--text-muted); }
+.check[data-outcome="passed"] .check-icon { color: var(--success); }
+.check[data-outcome="failed"] .check-icon, .check[data-outcome="runtime-error"] .check-icon { color: var(--danger); }
+.check[data-outcome="timeout"] .check-icon { color: var(--warning); }
+.check[data-outcome="running"] .check-icon { color: var(--text-secondary); }
+.check[data-outcome="pending"] .check-status, .check[data-outcome="not-run"] .check-status { color: var(--text-secondary); font-weight: normal; }
+.check-name { min-width: 0; overflow-wrap: anywhere; }
+.check-tools { display: flex; gap: var(--s1); }
+/* Phones: the tools take a line of their own under the outcome and the name. */
+@media (max-width: 599px) {
+  .check-head { grid-template-columns: auto minmax(0, 1fr); row-gap: var(--s1); }
+  .check-tools { grid-column: 1 / -1; }
+}
+
+.check-body { display: grid; gap: var(--s2); min-width: 0; padding: 0 0 var(--s3); }
+.check-reason { margin: 0; overflow-wrap: anywhere; }
+.check-notes { margin: 0; padding-left: var(--s4); color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); }
+.check-label { margin: 0; color: var(--text-secondary); font-size: var(--fs-hint); line-height: var(--lh-hint); text-align: left; }
+
+/* The comparison: line number, which output, the text, in the code font. */
+.check-diff-wrap { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--bg); }
+.check-diff { width: 100%; border-collapse: collapse; font: var(--code-size)/1.5 var(--font-code); }
+.check-diff caption { padding: var(--s1) var(--s2); caption-side: top; border-bottom: 1px solid var(--divider); font-family: var(--font-ui); }
+.check-diff td { padding: 0 var(--s2); vertical-align: top; }
+.check-line { width: 1%; color: var(--text-muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.check-which { width: 1%; color: var(--text-secondary); font: var(--fs-hint)/var(--lh-hint) var(--font-ui); white-space: nowrap; padding-top: 2px; }
+.check-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.check-diff tr[data-kind="expected"] { background: var(--surface); }
+.check-diff tr[data-kind="actual"] { background: var(--error-band); }
+.check-diff tr:is([data-kind="expected"], [data-kind="actual"]) .check-line { color: var(--text-secondary); }
+.check-diff tr:is([data-kind="expected"], [data-kind="actual"]) .check-which { color: var(--text); font-weight: var(--w-label); }
+.check-blank { color: var(--text-secondary); font: italic var(--fs-hint)/var(--lh-hint) var(--font-ui); }
+.check-gap td { padding: var(--s1) var(--s2); color: var(--text-secondary); font: var(--fs-hint)/var(--lh-hint) var(--font-ui); }
+.check-more { margin: 0; padding: var(--s1) var(--s2); border-top: 1px solid var(--divider); color: var(--text-secondary); font-size: var(--fs-hint); }
+.check-stderr { margin: 0; padding: var(--s1) var(--s2); border-radius: var(--r-control); background: var(--terminal-bg); color: var(--text); font: var(--code-size)/1.5 var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere; }

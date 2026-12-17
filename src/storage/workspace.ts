@@ -7,6 +7,7 @@
 // snapshot fills in any id that is still missing.
 
 import { encodeFileBytes, gitBlobSha, textBlobSha, type Eol } from "../core/bytes";
+import { casesPathFor } from "../core/cases-path";
 import { foldKey, isConflictCopy, isInside, joinPath, nameOf, parentOf, tryNormalizePath } from "../core/paths";
 import { checkBytes, checkText } from "../core/safety";
 import type { EntryMeta, RemoteMeta, WorkspaceFile, WsPath } from "../core/types";
@@ -104,9 +105,12 @@ export interface WorkspaceStore {
   /** Creates a file (and any missing parent folders). New files are LF without a BOM by default. */
   createFile(ws: string, path: WsPath, text: string, options?: { eol?: Eol; bom?: boolean }): Promise<EntryMeta>;
   createDir(ws: string, path: WsPath): Promise<EntryMeta>;
-  /** Renames or moves a file or a whole folder; returns every moved path. */
+  /**
+   * Renames or moves a file or a whole folder; returns every moved path. A file's practice checks
+   * ("sum.py.cases.json", core/cases-path.ts) move with it.
+   */
   renamePath(ws: string, from: WsPath, to: WsPath): Promise<{ from: WsPath; to: WsPath }[]>;
-  /** Deletes a file or a whole folder; returns every deleted path. */
+  /** Deletes a file or a whole folder; returns every deleted path. A file's practice checks go with it. */
   deletePath(ws: string, path: WsPath): Promise<WsPath[]>;
   importFiles(ws: string, dir: WsPath | "", files: ImportedFile[], options?: { replace?: boolean; dirs?: string[] }): Promise<ImportResult>;
   /** Text files under `rootDir` for a run: no opaque entries, no conflict copies. */
@@ -368,21 +372,28 @@ export function createWorkspaceStore(db: WorkspaceDb, options: StoreOptions = {}
       if (f === target) return [];
       if (isInside(target, f)) throw new StorageError("invalid", `"${f}" can't be moved inside itself.`);
       const t = now();
+      // A program's practice checks (core/cases-path.ts) move with it: "sum.py.cases.json" starts
+      // with "sum.py", so the one mapping below names its new place, "total.py.cases.json".
+      const side = casesPathFor(f);
       const result = await inTransaction(db, ["entries", "contents", "bases", "workspaces"], "readwrite", async (tx) => {
         const entries = tx.objectStore("entries");
         const contents = tx.objectStore("contents");
-        const [wsRec, all, bases, below, own] = await Promise.all([
+        const [wsRec, all, bases, below, own, sideText] = await Promise.all([
           tx.objectStore("workspaces").get(ws),
           entries.getAll(wsRange(ws)),
           tx.objectStore("bases").getAll(wsRange(ws)),
           contents.getAll(belowRange(ws, f)),
           contents.get([ws, f]),
+          contents.get([ws, side]),
         ]);
         if (!wsRec) throw missingWorkspace(ws);
         const index = new TreeIndex(all);
         const source = index.get(f);
         if (!source) throw new StorageError("not-found", `"${f}" doesn't exist.`);
-        const moving = all.filter((r) => isInside(r.path, f));
+        // A cases file kept as read-only bytes from GitHub stays: its text isn't here to move.
+        const sideEntry = source.kind === "file" ? index.get(side) : undefined;
+        const follows = sideEntry?.kind === "file" && !sideEntry.opaque ? sideEntry : null;
+        const moving = all.filter((r) => isInside(r.path, f) || r === follows);
         const opaque = moving.find((r) => r.opaque);
         if (opaque) {
           // Its bytes aren't stored here, so a rename couldn't be pushed as content.
@@ -395,10 +406,11 @@ export function createWorkspaceStore(db: WorkspaceDb, options: StoreOptions = {}
         for (const r of moving) index.remove(r.path);
         const dirs = index.planParents(ws, target, t);
         const baseSha = new Map(bases.map((b) => [b.path, b.sha]));
-        const textOf = new Map([...below, ...(own ? [own] : [])].map((c) => [c.path, c.text]));
-        const remap = (p: WsPath): WsPath => (isInside(p, f) ? target + p.slice(f.length) : p);
+        const textOf = new Map([...below, ...(own ? [own] : []), ...(follows && sideText ? [sideText] : [])].map((c) => [c.path, c.text]));
+        const remap = (p: WsPath): WsPath => (isInside(p, f) || (follows && p === side) ? target + p.slice(f.length) : p);
         const wsNext = { ...bumped(wsRec, t), ui: mapUi(wsRec.ui, remap) };
         const ops: Promise<unknown>[] = [entries.delete([ws, f]), entries.delete(belowRange(ws, f)), contents.delete([ws, f]), contents.delete(belowRange(ws, f))];
+        if (follows) ops.push(entries.delete([ws, side]), contents.delete([ws, side]));
         for (const d of dirs) ops.push(entries.put(d));
         for (const { record, to: dest } of moves) {
           const moved: EntryRecord = { ...record, path: dest, parent: parentOf(dest), name: nameOf(dest) };
@@ -430,16 +442,25 @@ export function createWorkspaceStore(db: WorkspaceDb, options: StoreOptions = {}
       const result = await inTransaction(db, ["entries", "contents", "workspaces"], "readwrite", async (tx) => {
         const entries = tx.objectStore("entries");
         const contents = tx.objectStore("contents");
-        const [wsRec, entry, below] = await Promise.all([tx.objectStore("workspaces").get(ws), entries.get([ws, p]), entries.getAllKeys(belowRange(ws, p))]);
+        const side = casesPathFor(p);
+        const [wsRec, entry, below, sideEntry] = await Promise.all([
+          tx.objectStore("workspaces").get(ws),
+          entries.get([ws, p]),
+          entries.getAllKeys(belowRange(ws, p)),
+          entries.get([ws, side]),
+        ]);
         if (!wsRec) throw missingWorkspace(ws);
         if (!entry) throw new StorageError("not-found", `"${p}" doesn't exist.`);
-        const deleted = [p, ...below.map((k) => k[1])];
-        const wsNext = { ...bumped(wsRec, t), ui: mapUi(wsRec.ui, (q) => (isInside(q, p) ? null : q)) };
+        // A program's practice checks (core/cases-path.ts) go with it.
+        const withCases = entry.kind === "file" && sideEntry?.kind === "file";
+        const deleted = [p, ...below.map((k) => k[1]), ...(withCases ? [side] : [])];
+        const wsNext = { ...bumped(wsRec, t), ui: mapUi(wsRec.ui, (q) => (isInside(q, p) || (withCases && q === side) ? null : q)) };
         await Promise.all([
           entries.delete([ws, p]),
           entries.delete(belowRange(ws, p)),
           contents.delete([ws, p]),
           contents.delete(belowRange(ws, p)),
+          ...(withCases ? [entries.delete([ws, side]), contents.delete([ws, side])] : []),
           tx.objectStore("workspaces").put(wsNext),
         ]);
         return { rev: wsNext.rev, deleted };

@@ -126,7 +126,7 @@ test.describe("the Flowchart tab", () => {
       // Problems (Workbench: the Flowchart tab is the chart board's here).
       await expect(page.getByRole("region", { name: "Flowchart" })).toBeVisible();
       await expect(page.locator("#chart-board #panel-flowchart .fc-view")).toBeVisible();
-      await expect(page.locator(".panel-tabs [role=tab]:visible")).toHaveText(["Output", "Problems"]);
+      await expect(page.locator(".panel-tabs [role=tab]:visible")).toHaveText(["Output", "Problems", "Checks"]);
       await expect(page.locator("#ptab-flowchart")).toBeHidden();
       await showPanel(page, "problems");
       await expect(page.locator("#ptab-problems")).toHaveAttribute("aria-selected", "true");
@@ -136,13 +136,18 @@ test.describe("the Flowchart tab", () => {
       await expect(page.locator("#panel-flowchart")).toBeVisible();
       return;
     }
-    await expect(page.locator(".panel-tabs [role=tab]")).toHaveText(["Output", "Problems", "Flowchart"]);
+    // Checks (practice checks) is the console's last tab.
+    await expect(page.locator(".panel-tabs [role=tab]")).toHaveText(["Output", "Problems", "Flowchart", "Checks"]);
     const tab = page.locator("#ptab-flowchart");
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await tab.focus();
     await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#ptab-checks")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
     await expect(page.locator("#ptab-output")).toBeFocused();
     await page.keyboard.press("End");
+    await expect(page.locator("#ptab-checks")).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
     await expect(tab).toBeFocused();
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowLeft");

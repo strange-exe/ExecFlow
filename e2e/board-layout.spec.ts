@@ -370,8 +370,8 @@ test.describe("the console from 1100 px", () => {
     expect((await run(page)).status).toBe("error");
     const tabs = page.getByRole("tablist", { name: "Panel" });
     await expect(tabs).toBeVisible();
-    // The Flowchart tab is the chart board's here: only Output and Problems show.
-    expect(await tabs.locator("[role=tab]:visible").evaluateAll((els) => els.map((e) => e.id))).toEqual(["ptab-output", "ptab-problems"]);
+    // The Flowchart tab is the chart board's here: Output, Problems and Checks show.
+    expect(await tabs.locator("[role=tab]:visible").evaluateAll((els) => els.map((e) => e.id))).toEqual(["ptab-output", "ptab-problems", "ptab-checks"]);
     await expect(page.locator("#ptab-problems .count")).toHaveText(/^\d+$/);
     await expect(page.locator("#problems-count")).toHaveCount(0);
     await page.locator("#ptab-output").focus();

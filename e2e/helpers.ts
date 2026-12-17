@@ -622,7 +622,7 @@ export async function showView(page: Page, view: "code" | "output" | "problems")
  * the console has no tabs: the run strip's count opens the problems (a disclosure), and the head's
  * Output button goes back (or, on Output already, the head's toggle opens a collapsed console).
  */
-export async function showPanel(page: Page, tab: "output" | "problems") {
+export async function showPanel(page: Page, tab: "output" | "problems" | "checks") {
   if (isNarrow(page)) {
     // Phones: the dock's Output tab opens the whole console, whose tabs then show.
     const dock = page.locator("#dock-toggle");

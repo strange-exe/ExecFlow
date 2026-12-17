@@ -1,7 +1,7 @@
 // One place that picks the runtime for a file and reports runtime state to the UI. Python is
 // imported up front (it starts lazily, on warmUp() or the first run); the C/C++ runner and its
 // workers are a separate chunk, loaded the first time a C or C++ file is opened or run.
-import type { LanguageId, RunHooks, RunRequest, RunResult, ToolDiagnostic, WsPath } from "../core/types";
+import type { LanguageId, RunHooks, RunInput, RunRequest, RunResult, ToolDiagnostic, WsPath } from "../core/types";
 import type { CppRunner, CppState } from "../runner/cpp-runner";
 import * as python from "../runner/python-runner";
 import type { PythonState } from "../runner/python-runner";
@@ -96,7 +96,37 @@ export class Runtimes {
     }
   }
 
+  /** Stop was pressed during runEach: no further case starts. */
+  private batchStopped = false;
+
+  /**
+   * Runs one program once per input, in order (practice checks): C and C++ build it once and run
+   * the build for each input; Python runs each input in turn. `each` gets every run's result;
+   * returning false ends the batch there. Returns the result that ended everything before any run
+   * (C/C++: the build failed, or the compiler couldn't start), else null. Stop ends the batch.
+   */
+  async runEach(req: RunRequest, inputs: readonly RunInput[], hooks: RunHooks, each: (index: number, result: RunResult) => boolean | void): Promise<RunResult | null> {
+    const kind = runtimeOf(req.lang);
+    this.active = kind;
+    this.batchStopped = false;
+    this.emit();
+    try {
+      if (kind === "cpp") return await (await this.loadCpp()).runner.runEach(req, inputs, hooks, each);
+      for (const [index, input] of inputs.entries()) {
+        if (this.batchStopped) break;
+        const result = await python.run({ ...req, stdin: input.stdin, args: input.args }, hooks);
+        if (each(index, result) === false || result.status === "stopped") break;
+      }
+      return null;
+    } finally {
+      this.active = null;
+      this.batchStopped = false;
+      this.emit();
+    }
+  }
+
   stop(): void {
+    this.batchStopped = true;
     if (this.active === "python") python.stop();
     else if (this.active === "cpp") this.cppLoaded?.runner.stop();
   }
