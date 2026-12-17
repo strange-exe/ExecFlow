@@ -15,7 +15,7 @@ import type { ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
 import { cmSeverity, currentDiagnostics, diagnosticMessage, mergeSource, sourceLabel, toCm, type Severity } from "./diagnostics";
 import { EditTracker } from "./edit-tracker";
 import {
-  appHandlers, BASE, DEFAULT_PREFS, fileConf, fileExtensions, fileIdFacet, notifyDocChanged, prefsConf, prefsExtension,
+  appHandlers, BASE, DEFAULT_PREFS, fileConf, fileExtensions, fileIdFacet, keysConf, notifyDocChanged, prefsConf, prefsExtension,
   READ_ONLY, readOnlyConf, WRITABLE, type EditorPrefs, type FileId,
 } from "./extensions";
 import { IndexSlot, libraryContext, workspaceIndex, type LibraryContext } from "./completion-context";
@@ -184,6 +184,8 @@ export class EditorManager {
   private active: Session | null = null;
   private prefs: EditorPrefs;
   private prefsExt: Extension;
+  /** The key scheme every file gets (keysConf): none, or the Vim keys. */
+  private keysExt: Extension = [];
   private readOnly: boolean;
   /** > 0 while the host applies transactions (update listeners run then): setState/dispatch would throw. */
   private depth = 0;
@@ -499,6 +501,15 @@ export class EditorManager {
     this.reconfigureActive();
   }
 
+  /**
+   * The key scheme for every file (keysConf): the file on screen now, the others when they are
+   * shown, and files opened later. [] takes it away. Pass the same value to keep it as it is.
+   */
+  setKeys(keys: Extension): void {
+    this.keysExt = keys;
+    this.reconfigureActive();
+  }
+
   /** Stored files changed (`paths`, or any file): the index reads them again when they are next needed. */
   indexChanged(paths?: readonly WsPath[]): void {
     this.index?.changed(paths);
@@ -677,6 +688,7 @@ export class EditorManager {
       fileConf.of(fileExtensions(path)),
       readOnlyConf.of(this.readOnly || readOnly ? READ_ONLY : WRITABLE),
       prefsConf.of(this.prefsExt),
+      keysConf.of(this.keysExt),
     ];
   }
 
@@ -688,6 +700,7 @@ export class EditorManager {
         fileConf.of(EditorView.contentAttributes.of({ "aria-label": "Code editor, no file open" })),
         readOnlyConf.of(READ_ONLY),
         prefsConf.of(this.prefsExt),
+        keysConf.of(this.keysExt),
       ],
     });
   }
@@ -709,6 +722,7 @@ export class EditorManager {
     const effects: StateEffect<unknown>[] = [];
     if (readOnlyConf.get(state) !== readOnly) effects.push(readOnlyConf.reconfigure(readOnly));
     if (prefsConf.get(state) !== this.prefsExt) effects.push(prefsConf.reconfigure(this.prefsExt));
+    if (keysConf.get(state) !== this.keysExt) effects.push(keysConf.reconfigure(this.keysExt));
     return effects;
   }
 

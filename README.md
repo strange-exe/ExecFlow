@@ -217,6 +217,11 @@ know first, with Cmd for Ctrl on macOS:
 - In the code: Ctrl+F finds and replaces, Ctrl+Alt+G goes to a line, Ctrl+D selects the next match
   of the selection too, Ctrl+Alt+Up or Down adds a cursor (so does Ctrl+click), Ctrl+Shift+[ and ]
   fold and unfold a block (Cmd+Alt+[ and ] on macOS), F8 goes to the next problem.
+- Vim keys: Settings > Profile > Developer shows the "Vim keys" switch (off by default). With it on,
+  the status bar shows the mode (NORMAL, INSERT, VISUAL), and Esc goes back to Normal mode; from
+  Normal mode, Esc and then Tab still leaves the editor (from Insert mode: Esc, Esc, Tab). Ctrl+Enter,
+  Ctrl+S, Ctrl+P, F1 and Ctrl+M keep working in every mode. In Normal and Visual mode, Ctrl+Space, F,
+  D, A, V and Y are Vim's own keys; the Shortcuts list names them while the Vim keys are on.
 
 ## Keeping the files on GitHub
 
@@ -512,6 +517,7 @@ ExecFlow bundles or downloads the following. Their licences apply to their parts
 | Software | Licence | Used for |
 |---|---|---|
 | [CodeMirror 6](https://codemirror.net/) and [Lezer](https://lezer.codemirror.net/) (`@codemirror/*`, `@lezer/*`), with `style-mod`, `w3c-keyname`, `crelt`, `@marijn/find-cluster-break` | MIT | The editor |
+| [codemirror-vim](https://github.com/replit/codemirror-vim) 6.4.0 (`@replit/codemirror-vim`, with `@replit/codemirror-vim-core` 0.1.0) | MIT | Vim keys (Developer profile, off by default; loaded only when on) |
 | [idb](https://github.com/jakearchibald/idb) | ISC | IndexedDB access |
 | [Pyodide](https://github.com/pyodide/pyodide) 314.0.7 (includes CPython, PSF licence) | MPL-2.0 | Python |
 | numpy 2.4.6 | BSD-3-Clause (with 0BSD, MIT, Zlib and CC0-1.0 parts) | Python package |

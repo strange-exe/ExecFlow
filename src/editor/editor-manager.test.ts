@@ -5,7 +5,7 @@
 import { redo, undo, undoDepth } from "@codemirror/commands";
 import { language } from "@codemirror/language";
 import { diagnosticCount, forEachDiagnostic } from "@codemirror/lint";
-import { EditorState } from "@codemirror/state";
+import { EditorState, Facet } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 import type { ToolDiagnostic } from "../core/types";
@@ -464,6 +464,36 @@ describe("read-only lock and preferences", () => {
     mgr.setPrefs({ lineWrapping: true });
     expect(wraps()).toBe(true);
     expect(mgr.getPrefs()).toEqual({ lineWrapping: true, suggestOnTyping: true, enterAcceptsTop: true });
+  });
+
+  // The Vim keys (Developer profile) arrive as an extension from their own chunk: every file gets
+  // it, the files already open included, and taking it away leaves none behind.
+  it("gives a key scheme to every file, already open or opened later, and takes it away again", () => {
+    const marker = Facet.define<string, string | null>({ combine: (v) => v[0] ?? null });
+    const scheme = marker.of("vim");
+    const { mgr } = setup();
+    mgr.open("a", "main.c", MAIN);
+    mgr.open("b", "util.c", UTIL, { activate: false });
+    expect(mgr.host.state.facet(marker)).toBe(null);
+    mgr.setKeys(scheme);
+    expect(mgr.host.state.facet(marker), "the file on screen at once").toBe("vim");
+    mgr.activate("b");
+    expect(mgr.host.state.facet(marker), "a file open before, when shown").toBe("vim");
+    mgr.open("c", "more.c", "int c;\n");
+    expect(mgr.host.state.facet(marker), "a file opened after").toBe("vim");
+    // The text, the history and the cursor stay: only the keys change.
+    mgr.apply("c", insert(0, "x"));
+    mgr.setKeys([]);
+    expect(mgr.host.state.facet(marker)).toBe(null);
+    expect(mgr.text("c")).toBe("xint c;\n");
+    expect(undoDepth(mgr.host.state)).toBe(1);
+    mgr.activate("a");
+    expect(mgr.host.state.facet(marker), "and from every other file when shown").toBe(null);
+    mgr.close("a");
+    mgr.close("b");
+    mgr.close("c");
+    mgr.setKeys(scheme);
+    expect(mgr.host.state.facet(marker), "the empty editor too").toBe("vim");
   });
 });
 

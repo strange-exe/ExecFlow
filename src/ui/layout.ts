@@ -178,7 +178,7 @@ export interface Layout {
    * The status bar's facts and buttons. `theme`: the theme's name (from 1100 px), a button that opens
    * Settings; workbench.ts keeps its words.
    */
-  status: { lang: HTMLElement; pos: HTMLElement; runtime: HTMLElement; shortcuts: HTMLButtonElement; theme: HTMLButtonElement };
+  status: { lang: HTMLElement; pos: HTMLElement; vim: HTMLElement; runtime: HTMLElement; shortcuts: HTMLButtonElement; theme: HTMLButtonElement };
   /** Phones: the dock's Code and Flowchart tabs. */
   viewTabs: { code: HTMLButtonElement; flowchart: HTMLButtonElement };
   /**
@@ -530,6 +530,10 @@ export function createLayout(root: HTMLElement): Layout {
   const status = {
     lang: h("span", { class: "status-item", id: "status-lang" }),
     pos: h("span", { class: "status-item", id: "status-pos" }),
+    // The Vim keys' mode (Developer profile; vim-keys.ts), after Ln/Col wherever they are: hidden
+    // while the keys are off. Its words are Vim's own (NORMAL, INSERT, VISUAL), said politely
+    // through the workbench's announcer once a mode settles (vim-status.ts), never on every key.
+    vim: h("span", { class: "status-item", id: "status-vim", hidden: true }, h("span", { class: "visually-hidden" }, "Vim mode: "), h("span", { "data-vim-text": "" })),
     runtime: h("span", { class: "status-item runtime", id: "status-runtime", "data-state": "idle" }),
     shortcuts: h("button", { type: "button", class: "status-btn", id: "shortcuts-button", title: `Keyboard shortcuts (${mod}+/)` }, icon("keyboard"), h("span", { class: "status-btn-label" }, "Shortcuts")),
     // The theme's name (workbench.ts writes it): opens Settings, where the theme is chosen.
@@ -710,7 +714,7 @@ export function createLayout(root: HTMLElement): Layout {
       // stays in the run-log header here (workbench.ts), so its slot is empty.
       runStrip.append(runVars, runSteps, hideKeyboard, runOutcome, status.runtime, problemsButton, runButton);
       placeDockParts();
-      statusbar.append(status.lang, status.pos, noticeHost, status.shortcuts, aboutLink);
+      statusbar.append(status.lang, status.pos, status.vim, noticeHost, status.shortcuts, aboutLink);
       headTools.append(snippetButton);
       sidebar.prepend(switcher);
     } else {
@@ -731,7 +735,7 @@ export function createLayout(root: HTMLElement): Layout {
         runStrip.append(runButton, runTools, runSteps, runVars);
         panelBar.insertBefore(runOutcome, panelHeadTools);
         problemsButton.remove();
-        statusbar.append(status.lang, status.pos, indentFact, encodingFact, statusGap, status.runtime, status.theme);
+        statusbar.append(status.lang, status.pos, status.vim, indentFact, encodingFact, statusGap, status.runtime, status.theme);
         // Notices float over the code board's foot (app.css), so one coming or going never moves the code.
         editorArea.append(noticeHost);
         sidebarFoot.prepend(switcher);
@@ -742,7 +746,7 @@ export function createLayout(root: HTMLElement): Layout {
         topEnd.append(status.runtime, snippetButton, runButton);
         // The stepper at the code card's foot, after the language and Ln/Col; the variables a row
         // of their own under the foot (stage 4: the strip isn't shown at this width).
-        editorFoot.append(status.lang, status.pos, runSteps);
+        editorFoot.append(status.lang, status.pos, status.vim, runSteps);
         editorArea.append(runVars);
         sidebarFoot.insertBefore(noticeHost, footRow);
         footRow.append(syncSlot, aboutLink);

@@ -256,6 +256,33 @@ describe("the Shortcuts list and the editor's keymaps (CodeMirror's installed bi
   });
 });
 
+describe("the Vim keys' rows (Developer profile, Vim keys on)", () => {
+  const vimRows = (mac: boolean, vim: boolean) => shortcutGroups(mac, { vim }).find((g) => g.title === "Vim keys")?.rows ?? null;
+
+  it.each([false, true])("are listed only while the Vim keys are on, so a learner's list is unchanged (mac: %s)", (mac) => {
+    expect(vimRows(mac, false)).toBeNull();
+    expect(shortcutGroups(mac, { vim: false })).toEqual(shortcutGroups(mac));
+    expect(vimRows(mac, true)).not.toBeNull();
+    // Every other group stays as it is.
+    expect(shortcutGroups(mac, { vim: true }).filter((g) => g.title !== "Vim keys")).toEqual(shortcutGroups(mac));
+  });
+
+  it.each([false, true])("say how to leave the editor, and that the app's keys still work (mac: %s)", (mac) => {
+    const rows = new Map(vimRows(mac, true)!.map(([keys, what]) => [what, keys] as const));
+    expect(rows.get("Insert or Visual mode back to Normal mode")).toBe("Esc");
+    expect(rows.get("Leave the editor from Normal mode (from Insert mode: Esc, Esc, then Tab)")).toBe("Esc then Tab");
+    const k = shortcutKeys(mac);
+    expect(rows.get("Still run, save, search and show the commands, in every mode")).toBe(`${k.run} or ${k.save} or ${k.search} or F1`);
+    expect(rows.get("Still turns Tab-moves-focus on or off, in every mode")).toBe(k.tabFocus);
+    // Vim takes these Ctrl keys in Normal and Visual mode on Windows and Linux; macOS's editor keys use Cmd.
+    const taken = rows.get("In Normal and Visual mode, Vim's own keys (in Insert mode, the editor's: suggestions, find, next match, select all, paste, redo)");
+    expect(taken).toBe(mac ? undefined : "Ctrl Space or Ctrl F or Ctrl D or Ctrl A or Ctrl V or Ctrl Y");
+    for (const [keys] of vimRows(mac, true)!) {
+      expect(keyParts(keys).flatMap((p) => p.caps ?? []).filter((c) => c.length === 1 && /[a-z]/.test(c)), `${keys}: no lone letter`).toEqual([]);
+    }
+  });
+});
+
 describe("paletteKey", () => {
   const key = (k: string, code: string, mods: Partial<Record<"ctrlKey" | "metaKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
     key: k, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods,

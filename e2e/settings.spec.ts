@@ -7,7 +7,8 @@ import { expect, openApp, reloadApp, test } from "./helpers";
 // line at the foot. Ids and storage keys are the ones before (other specs use them).
 test.use({ serviceWorkers: "block" });
 
-const SECTIONS = ["Appearance", "Editor", "Running programs", "Storage", "GitHub", "Danger zone"];
+// The profile heads the list since 2026-12-15 (e2e/profiles.spec.ts).
+const SECTIONS = ["Profile", "Appearance", "Editor", "Running programs", "Storage", "GitHub", "Danger zone"];
 
 async function openSettings(page: Page) {
   await page.locator("#settings-button").click();
@@ -28,12 +29,12 @@ test("desktop: the sections list sits left of the settings, and choosing one bri
   const pane = (await dialog.locator(".dialog-body").boundingBox())!;
   expect(navBox.x + navBox.width, "the list is left of the pane").toBeLessThanOrEqual(pane.x + 1);
   expect(Math.abs(navBox.y - pane.y), "side by side").toBeLessThan(40);
-  await expect(nav.getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "true");
+  await expect(nav.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "true");
 
   // By mouse: Storage comes to the top of the pane and is the marked one.
   await nav.getByRole("button", { name: "Storage" }).click();
   await expect(nav.getByRole("button", { name: "Storage" })).toHaveAttribute("aria-current", "true");
-  await expect(nav.getByRole("button", { name: "Appearance" })).not.toHaveAttribute("aria-current", "true");
+  await expect(nav.getByRole("button", { name: "Profile" })).not.toHaveAttribute("aria-current", "true");
   const heading = dialog.getByRole("heading", { name: "Storage" });
   await expect(heading).toBeInViewport();
   await expect(heading).toBeFocused();
@@ -49,7 +50,7 @@ test("desktop: the sections list sits left of the settings, and choosing one bri
   await page.keyboard.press("End");
   await expect(nav.getByRole("button", { name: "Danger zone" })).toBeFocused();
   await page.keyboard.press("Home");
-  await expect(nav.getByRole("button", { name: "Appearance" })).toBeFocused();
+  await expect(nav.getByRole("button", { name: "Profile" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(nav.getByRole("button", { name: "Danger zone" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -58,7 +59,7 @@ test("desktop: the sections list sits left of the settings, and choosing one bri
 
   // Scrolling the pane by hand moves the mark too.
   await dialog.locator(".dialog-body").evaluate((el) => el.scrollTo({ top: 0 }));
-  await expect(nav.getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "true");
+  await expect(nav.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "true");
 });
 
 test("the code font size is a stepper: buttons and typing both work, clamped to 12 to 20, and it is kept", async ({ page }) => {
@@ -149,7 +150,8 @@ test("selects for the standards and optimisation; every field note sits under it
   const notes = await dialog.locator(".dialog-body .field-note[id]").evaluateAll((els) =>
     els.map((n) => {
       const owners = [...document.querySelectorAll(`[aria-describedby~="${n.id}"]`)];
-      const row = owners[0]?.closest(".setting");
+      // A setting's row, or a profile's choice (the radio, its label and its note).
+      const row = owners[0]?.closest(".setting, .choice");
       return { id: n.id, owners: owners.length, inRow: Boolean(row?.contains(n)) };
     }),
   );

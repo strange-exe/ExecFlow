@@ -8,6 +8,12 @@
 // on the left, its control on the right (a stepper, a switch or a select), so a note always sits
 // under its own field. The foot holds the version (#settings-version, filled by the versions unit)
 // and the legal line.
+//
+// Profiles (2026-12-15): the first section is the profile, Learner or Developer, as the bordered
+// list of choices First connect and Share use (sync-dialogs.css .choice-list). Developer-only rows
+// are hidden under Learner (developerTools(), the one gate): hidden, so not in the Tab order or the
+// accessibility tree either.
+import "../styles/sync-dialogs.css";
 import { ligaturesOn, setLigatures } from "../theme/ligatures";
 import { createThemePicker } from "../theme/theme-picker";
 import type { WorkspaceDb } from "../storage/db";
@@ -15,7 +21,7 @@ import { requestPersistence, storageStatus } from "../storage/persist";
 import { downloadText, formatBytes, h } from "./dom";
 import { dialogShell, openModal } from "./dialogs";
 import { icon } from "./icons";
-import { C_STANDARDS, CXX_STANDARDS, LIMITS, type Settings, type SettingsStore } from "./settings";
+import { C_STANDARDS, CXX_STANDARDS, developerTools, LIMITS, PROFILES, type Profile, type Settings, type SettingsStore } from "./settings";
 import type { SyncHooks } from "./sync-entry";
 
 export interface SettingsDeps {
@@ -74,7 +80,14 @@ function numberField(id: string, [min, max]: readonly [number, number], step: nu
  */
 const ENTER_TOP_NOTE = "If the top suggestion is just the word you typed, Enter makes a new line. Off, Down or Up picks one first.";
 
+/** Each profile's name and its one plain sentence (the owner's brief: one sentence each). */
+export const PROFILE_TEXT: Record<Profile, { label: string; note: string }> = {
+  learner: { label: "Learner", note: "ExecFlow as it starts: only the options a first course needs." },
+  developer: { label: "Developer", note: "Also shows options for experienced programmers, and resets nothing you have changed." },
+};
+
 const SECTIONS = [
+  ["profile", "Profile"],
   ["appearance", "Appearance"],
   ["editor", "Editor"],
   ["running", "Running programs"],
@@ -89,6 +102,35 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
   dialog.classList.add("settings-dialog");
   const s = () => deps.settings.get();
   const set = (patch: Partial<Settings>) => deps.settings.update(patch);
+
+  // ---------------------------------------------------------------- profile
+  // Two radios with their notes (Space or the arrows choose, as in any radio group). A switch keeps
+  // every setting the person changed (settings.ts createSettingsStore); it shows or hides the
+  // developer-only rows and puts the values the store gives back on the controls.
+  const profileRadios = PROFILES.map((value) => {
+    const input = h("input", { type: "radio", name: "profile", id: `set-profile-${value}`, value, "aria-describedby": `set-profile-${value}-note` });
+    const row = h(
+      "div",
+      { class: "choice", "data-choice": value },
+      input,
+      h("label", { for: input.id }, PROFILE_TEXT[value].label),
+      h("p", { class: "field-note", id: `set-profile-${value}-note` }, PROFILE_TEXT[value].note),
+    );
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      set({ profile: value });
+      showValues();
+    });
+    return { value, input, row };
+  });
+  const profileList = h(
+    "fieldset",
+    { class: "choice-list profile-list", id: "set-profile" },
+    h("legend", { class: "visually-hidden" }, "Profile"),
+    ...profileRadios.map((r) => r.row),
+  );
+  /** Rows only the Developer profile shows (developerTools()). */
+  const developerRows: HTMLElement[] = [];
 
   // ---------------------------------------------------------------- appearance
   // The colour theme picker (Workbench Pro S4) is this section itself (owner, 2026-10-30: "Inside
@@ -127,6 +169,11 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
   suggest.input.addEventListener("change", () => set({ suggestOnTyping: suggest.input.checked }));
   enterTop.input.addEventListener("change", () => set({ enterAcceptsTop: enterTop.input.checked }));
   ligatures.input.addEventListener("change", () => setLigatures(ligatures.input.checked));
+  // Developer only (vim-keys.ts loads them the first time they are on; off by default).
+  const vim = toggle("Vim keys", s().vimMode, "Vim's modes and keys in the code. Escape and then Tab still leaves the editor from Normal mode.", "set-vim");
+  vim.row.dataset.developer = "";
+  developerRows.push(vim.row);
+  vim.input.addEventListener("change", () => set({ vimMode: vim.input.checked }));
 
   // ---------------------------------------------------------------- running programs
   const timeLimit = numberField("set-time", LIMITS.timeLimitS, 1);
@@ -213,8 +260,9 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
   };
   // Reading order (audit, Settings): the themes, then the editor options, then run limits.
   body.append(
+    section("profile", "Profile", profileList),
     section("appearance", "Appearance", picker.el),
-    section("editor", "Editor", row("Code font size (px)", stepper, undefined, codeSize), wrap.row, suggest.row, enterTop.row, ligatures.row),
+    section("editor", "Editor", row("Code font size (px)", stepper, undefined, codeSize), wrap.row, suggest.row, enterTop.row, ligatures.row, vim.row),
     section(
       "running",
       "Running programs",
@@ -249,7 +297,8 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
       return button;
     }),
   );
-  let current: SectionKey = "appearance";
+  const FIRST: SectionKey = SECTIONS[0][0];
+  let current: SectionKey = FIRST;
   function mark(key: SectionKey) {
     current = key;
     for (const [k, b] of navButtons) {
@@ -286,7 +335,7 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
       if (arrived) return;
     }
     const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
-    let seen: SectionKey = "appearance";
+    let seen: SectionKey = FIRST;
     for (const [key] of SECTIONS) {
       if (sections.get(key)!.offsetTop <= body.scrollTop + 24) seen = key;
     }
@@ -323,23 +372,31 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
   body.before(nav);
   body.after(foot);
 
+  /** Every control shows the stored value; the developer-only rows show under Developer only. */
+  function showValues() {
+    const now = s();
+    for (const r of profileRadios) r.input.checked = r.value === now.profile;
+    for (const row of developerRows) row.hidden = !developerTools(now);
+    showSize(now.codeSize);
+    wrap.input.checked = now.lineWrapping;
+    suggest.input.checked = now.suggestOnTyping;
+    enterTop.input.checked = now.enterAcceptsTop;
+    ligatures.input.checked = ligaturesOn();
+    vim.input.checked = now.vimMode;
+    timeLimit.value = String(now.timeLimitS);
+    outputLimit.value = String(now.outputLimitK);
+    cStd.value = now.cStd;
+    cxxStd.value = now.cxxStd;
+    opt.value = now.opt;
+    wall.input.checked = now.wall;
+    wextra.input.checked = now.wextra;
+    autoSync.input.checked = now.autoSync;
+  }
+
   return {
     open(opener) {
-      const now = s();
       const chosen = picker.reset();
-      showSize(now.codeSize);
-      wrap.input.checked = now.lineWrapping;
-      suggest.input.checked = now.suggestOnTyping;
-      enterTop.input.checked = now.enterAcceptsTop;
-      ligatures.input.checked = ligaturesOn();
-      timeLimit.value = String(now.timeLimitS);
-      outputLimit.value = String(now.outputLimitK);
-      cStd.value = now.cStd;
-      cxxStd.value = now.cxxStd;
-      opt.value = now.opt;
-      wall.input.checked = now.wall;
-      wextra.input.checked = now.wextra;
-      autoSync.input.checked = now.autoSync;
+      showValues();
       const sync = deps.sync();
       githubLine.textContent = sync.describe();
       connect.hidden = sync.connected();
@@ -347,10 +404,12 @@ export function createSettingsDialog(deps: SettingsDeps): { open(opener?: HTMLEl
       withMessage.hidden = !sync.connected();
       void refreshStorage();
       body.scrollTop = 0;
-      mark("appearance");
-      // Focus starts on the chosen theme, its tile brought into view.
+      mark(FIRST);
+      // Focus starts on the chosen theme, its tile brought into view; the list then marks the
+      // section in view (the profile, unless the tile's reveal scrolled past it).
       openModal(dialog, chosen, opener);
       picker.reveal();
+      spy();
     },
   };
 }
