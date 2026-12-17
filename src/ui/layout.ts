@@ -69,11 +69,15 @@ const WORK_KEEP = 560;
  * What fills the screen below 900 px: the segment's Code or Flowchart over the dock's peek, or
  * Output or Problems, the dock opened over the board (phone layout, option A).
  */
-export type View = "code" | "output" | "problems" | "flowchart";
+export type View = "code" | "output" | "problems" | "flowchart" | "checks";
 /** Phones: the dock's last lines of output under the board, or the whole console in its place. */
 export type Dock = "peek" | "all";
-export type PanelTab = "output" | "problems" | "flowchart";
-const PANEL_TABS: readonly PanelTab[] = ["output", "problems", "flowchart"];
+/**
+ * The console's tabs. Checks (the open file's practice checks, src/ui/checks-view.ts, a lazy chunk)
+ * comes last, so it is the console's own tab at every width, phones included (no fifth dock tab).
+ */
+export type PanelTab = "output" | "problems" | "flowchart" | "checks";
+const PANEL_TABS: readonly PanelTab[] = ["output", "problems", "flowchart", "checks"];
 
 /** The app's mark: the logo itself (the favicon's gradient tile and white chevrons), the same in every theme. */
 export function brandMark(): SVGSVGElement {
@@ -131,7 +135,7 @@ export interface Layout {
   editorHost: HTMLElement;
   emptyHost: HTMLElement;
   panel: HTMLElement;
-  panelTabs: { output: HTMLButtonElement; problems: HTMLButtonElement; flowchart: HTMLButtonElement; count: HTMLElement };
+  panelTabs: { output: HTMLButtonElement; problems: HTMLButtonElement; flowchart: HTMLButtonElement; checks: HTMLButtonElement; count: HTMLElement };
   /** Hides the console to its head and shows it again (aria-expanded; desktop only). */
   panelToggle: HTMLButtonElement;
   /** The console head's tools before Hide (full screen: workbench.ts). */
@@ -142,6 +146,10 @@ export interface Layout {
   problemsPanel: HTMLElement;
   /** The Flowchart tab's body: the view (src/ui/flowchart-view.ts, a lazy chunk) fills it on first opening. */
   flowchartPanel: HTMLElement;
+  /** The Checks tab's body: the view (src/ui/checks-view.ts, a lazy chunk) fills it on first opening. */
+  checksPanel: HTMLElement;
+  /** Called after the console's chosen tab changed (the Checks view loads on its first opening). */
+  onPanelTabChange(listener: (tab: PanelTab) => void): void;
   /** The chart board (1100 px and wider, while a file is open): it holds flowchartPanel there. */
   chartBoard: HTMLElement;
   /** Whether the chart has its own board at this width (1100 px and wider). */
@@ -439,10 +447,11 @@ export function createLayout(root: HTMLElement): Layout {
   const ptabOutput = h("button", { type: "button", role: "tab", id: "ptab-output", "aria-controls": "panel-output", "aria-selected": "true" }, "Output");
   const ptabProblems = h("button", { type: "button", role: "tab", id: "ptab-problems", "aria-controls": "panel-problems", "aria-selected": "false", tabindex: "-1" }, "Problems", count);
   const ptabFlowchart = h("button", { type: "button", role: "tab", id: "ptab-flowchart", "aria-controls": "panel-flowchart", "aria-selected": "false", tabindex: "-1" }, "Flowchart");
-  const panelTabsEl = h("div", { class: "panel-tabs", role: "tablist", "aria-label": "Panel" }, ptabOutput, ptabProblems, ptabFlowchart);
+  const ptabChecks = h("button", { type: "button", role: "tab", id: "ptab-checks", "aria-controls": "panel-checks", "aria-selected": "false", tabindex: "-1" }, "Checks");
+  const panelTabsEl = h("div", { class: "panel-tabs", role: "tablist", "aria-label": "Panel" }, ptabOutput, ptabProblems, ptabFlowchart, ptabChecks);
   // The tabs head the console at every width from 900 px (Workbench: Output | Problems, the count on
   // the Problems tab; the Flowchart tab only from 900 to 1099 px, where the chart has no board).
-  const panelToggle = h("button", { type: "button", class: "icon-btn panel-toggle", id: "panel-toggle", "aria-label": "Output and problems", "aria-expanded": "false", "aria-controls": "panel-output panel-problems panel-flowchart" });
+  const panelToggle = h("button", { type: "button", class: "icon-btn panel-toggle", id: "panel-toggle", "aria-label": "Output and problems", "aria-expanded": "false", "aria-controls": "panel-output panel-problems panel-flowchart panel-checks" });
   // Output below or beside the code (1100 px and wider), before Maximise (workbench.ts adds it): named
   // by the place it moves the output to (syncBoards).
   const besideToggle = h("button", { type: "button", class: "icon-btn small panel-beside", id: "panel-beside" });
@@ -453,6 +462,8 @@ export function createLayout(root: HTMLElement): Layout {
   problemsPanel.hidden = true;
   const flowchartPanel = h("div", { class: "panel-body", role: "tabpanel", id: "panel-flowchart", "aria-labelledby": "ptab-flowchart" });
   flowchartPanel.hidden = true;
+  const checksPanel = h("div", { class: "panel-body", role: "tabpanel", id: "panel-checks", "aria-labelledby": "ptab-checks" });
+  checksPanel.hidden = true;
   // The run strip (1100 px and wider): the console's first row, at the code board's foot. Run, then
   // Input and Arguments (workbench.ts moves them into runTools), the rest of the row kept for the
   // stepper. Empty and not shown from 900 to 1099 px (place()). The run's outcome (#receipt,
@@ -490,11 +501,12 @@ export function createLayout(root: HTMLElement): Layout {
     panelActions,
     outputPanel,
     problemsPanel,
+    checksPanel,
     flowchartPanel,
     dockFoot,
   );
-  const ptabs: Record<PanelTab, HTMLButtonElement> = { output: ptabOutput, problems: ptabProblems, flowchart: ptabFlowchart };
-  const bodies: Record<PanelTab, HTMLElement> = { output: outputPanel, problems: problemsPanel, flowchart: flowchartPanel };
+  const ptabs: Record<PanelTab, HTMLButtonElement> = { output: ptabOutput, problems: ptabProblems, flowchart: ptabFlowchart, checks: ptabChecks };
+  const bodies: Record<PanelTab, HTMLElement> = { output: outputPanel, problems: problemsPanel, flowchart: flowchartPanel, checks: checksPanel };
   const currentTab = (): PanelTab => (PANEL_TABS.includes(panel.dataset.tab as PanelTab) ? (panel.dataset.tab as PanelTab) : "output");
 
   // ---------------------------------------------------------------- the chart board (1100 px and wider)
@@ -897,7 +909,7 @@ export function createLayout(root: HTMLElement): Layout {
       flowchartPanel.setAttribute("aria-labelledby", "ptab-flowchart");
     }
     ptabFlowchart.hidden = onBoard;
-    panelToggle.setAttribute("aria-controls", onBoard ? "panel-output panel-problems" : "panel-output panel-problems panel-flowchart");
+    panelToggle.setAttribute("aria-controls", onBoard ? "panel-output panel-problems panel-checks" : "panel-output panel-problems panel-flowchart panel-checks");
     if (focused instanceof HTMLElement && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
   }
   // ---------------------------------------------------------------- is the flowchart on screen?
@@ -935,7 +947,7 @@ export function createLayout(root: HTMLElement): Layout {
   }
   function collapsePanel() {
     const active = document.activeElement;
-    const inBody = active instanceof Node && (outputPanel.contains(active) || problemsPanel.contains(active));
+    const inBody = active instanceof Node && (outputPanel.contains(active) || problemsPanel.contains(active) || checksPanel.contains(active));
     collapsed = true;
     syncBoards();
     // Focus inside the body would go to the page: it stays on the control that collapsed it.
@@ -1035,15 +1047,18 @@ export function createLayout(root: HTMLElement): Layout {
   });
 
   // ---------------------------------------------------------------- panel tabs
+  const tabListeners: ((tab: PanelTab) => void)[] = [];
   function selectPanelTab(tab: PanelTab) {
     // The chart on its board is no tab of the console's.
     if (tab === "flowchart" && chartBoardHolds()) tab = "output";
+    const before = panel.dataset.tab;
     for (const t of PANEL_TABS) {
       ptabs[t].setAttribute("aria-selected", String(t === tab));
       ptabs[t].tabIndex = t === tab ? 0 : -1;
     }
     panel.dataset.tab = tab;
     syncPanel();
+    if (before !== tab) for (const listener of tabListeners) listener(tab);
   }
   /** Phones: selects the tab and leaves the dock as it is (Output and Problems open it: showView). */
   function showPanelTab(tab: PanelTab, focus = false, stay = false) {
@@ -1452,13 +1467,15 @@ export function createLayout(root: HTMLElement): Layout {
     editorHost,
     emptyHost,
     panel,
-    panelTabs: { output: ptabOutput, problems: ptabProblems, flowchart: ptabFlowchart, count },
+    panelTabs: { output: ptabOutput, problems: ptabProblems, flowchart: ptabFlowchart, checks: ptabChecks, count },
     panelToggle,
     panelHeadTools,
     panelActions,
     outputPanel,
     problemsPanel,
     flowchartPanel,
+    checksPanel,
+    onPanelTabChange: (listener) => void tabListeners.push(listener),
     chartBoard,
     chartOnBoard,
     runOutcome,

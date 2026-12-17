@@ -48,10 +48,11 @@ test("the panel is its bar until the first run, Ctrl+` opens it, and Run opens i
   await openFromTree(page, "main.py");
   const toggle = page.locator("#panel-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle).toHaveAttribute("aria-controls", "panel-output panel-problems panel-flowchart");
+  await expect(toggle).toHaveAttribute("aria-controls", "panel-output panel-problems panel-flowchart panel-checks");
   await expect(page.locator("#panel-output")).toBeHidden();
   await expect(page.locator("#panel-problems")).toBeHidden();
   await expect(page.locator("#panel-flowchart")).toBeHidden();
+  await expect(page.locator("#panel-checks")).toBeHidden();
   // Its 44 px head and the Output tab's tool row (Input is given before a first run), inside the
   // card's 1 px edge.
   const collapsedHeight = async () => Math.round((await box(page, "#panel .panel-bar")).height + (await box(page, "#panel .panel-actions")).height + 2);
