@@ -116,6 +116,20 @@ describe("the commands", () => {
     expect(running).not.toContain("restart-python");
   });
 
+  it("offers Run with steps for an open C or C++ file only, not while a program runs, with no shortcut", () => {
+    const runSteps = vi.fn();
+    const find = (path: string | null, running = false) => buildCommands(api({ activePath: () => path, running: () => running, act: { runSteps } })).find((c) => c.id === "run-steps");
+    for (const path of ["lab/main.c", "a.cpp", "b.cc", "c.cxx"]) expect(find(path), path).toBeDefined();
+    for (const path of ["main.py", "util.h", "notes.txt", null]) expect(find(path), String(path)).toBeUndefined();
+    expect(find("main.c", true)).toBeUndefined();
+    const command = find("main.c")!;
+    expect(command.label).toBe("Run with steps");
+    expect(command.group).toBe("Run");
+    expect(command.keys).toBeUndefined();
+    command.run(OPENER);
+    expect(runSteps).toHaveBeenCalledOnce();
+  });
+
   it("offers the boards' layout from 1100 px only, each named by what it will do, and Full screen where the browser can", () => {
     const none = ids(buildCommands(api()));
     for (const id of ["chart-board", "output-place", "focus-code", "full-screen"]) expect(none, id).not.toContain(id);

@@ -205,7 +205,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   /** The Flowchart view, a lazy chunk loaded when its tab or phone view first opens (see chartHost). */
   let chartView: FlowchartView | null = null;
   /**
-   * The run strip's stepper (stage 3b): the Flowchart view hands it a Python run's steps (chartHost
+   * The run strip's stepper (stage 3b): the Flowchart view hands it a traced run's steps (chartHost
    * steps); each step shown puts the line counts and the step's line in the code and the step on the
    * chart.
    */
@@ -217,6 +217,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     // A no-op when an edit has already cleared the file's marks (showRunStep): no transaction of
     // ours lands among the editor's reads of typed input.
     cleared: (fileId) => void manager?.showRunStep(fileId, null, false),
+    // C and C++: "Run with steps" beside the sentence (ignored while a run is in progress).
+    runWithSteps: () => void run({ steps: true }),
   });
   /**
    * Long lines wrap when Settings says so, and always below 900 px (option A, 2026-11-03): a phone's
@@ -1303,7 +1305,9 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
    * decides what a double-click is), or a held key repeating. `key`: Ctrl+Enter, which has the
    * Stop key Ctrl+. beside it, so a second Ctrl+Enter right after the first is a double press.
    */
-  async function run(how: { repeat?: boolean; key?: boolean } = {}) {
+  async function run(how: { repeat?: boolean; key?: boolean; steps?: boolean } = {}) {
+    // "Run with steps" (C and C++) never stops a run in progress: only Run's own button does.
+    if (runPressed && how.steps) return;
     if (runPressed) {
       // The rest of the gesture that started the run: ignore it. (A plain click on Stop always stops.)
       if (how.repeat || (how.key && performance.now() - runPressed < SAME_GESTURE_MS)) return;
@@ -1320,7 +1324,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     setRunning("running");
     renderLastRun();
     try {
-      await runProgram();
+      await runProgram(how.steps === true);
     } finally {
       runPressed = 0;
       stopAsked = false;
@@ -1403,7 +1407,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     else loadHelp().then(show, () => {});
   }
 
-  async function runProgram() {
+  /** `withSteps`: C and C++ "Run with steps" (a Python run is always traced; a normal C/C++ Run never is). */
+  async function runProgram(withSteps = false) {
     const file = fileOf(editors.activeId);
     const ed = manager;
     if (!file || !ed) return notice.show("Open a Python, C or C++ file first, then run it.", { tone: "info" });
@@ -1492,10 +1497,17 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     L.showPanelTab("output", false, true);
     setRunning("running");
     output.setPhase(lang === "python" ? "running" : "compiling", lang === "python" ? "Running" : "Compiling");
-    announcer.say(`Running ${nameOf(file.path)}.`);
+    const steps = withSteps && lang !== "python";
+    announcer.say(steps ? `Running ${nameOf(file.path)} with steps.` : `Running ${nameOf(file.path)}.`);
+    // Why the last run with steps couldn't record them (for a bug report; never shown as an error).
+    delete L.runSteps.dataset.stepsUnavailable;
     try {
       const { result, summary } = await runtimes.run(
-        { lang, entry: file.path, files: [...byPath.values()], stdin: output.stdin.value, args: args.args, limits: runLimits(current), build: buildOptions(current) },
+        {
+          lang, entry: file.path, files: [...byPath.values()], stdin: output.stdin.value, args: args.args, limits: runLimits(current), build: buildOptions(current),
+          // Only a run with steps carries the flag: a normal Run's request is as it always was.
+          ...(steps ? { steps: true } : {}),
+        },
         {
           onOutput: (stream, text) => output.write(stream, text),
           onPhase: (phase, detail, progress) => output.setPhase(phase, phaseLabel(phase, detail, lang, progress)),
@@ -1515,12 +1527,12 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
           },
         },
       );
-      // Flow Board run trace: the chart shows the path this run took (Python; none for C and C++).
+      // Flow Board run trace: the chart shows the path this run took (Python; C and C++ with steps).
       noteRun(file.id, byPath.get(file.path)?.text ?? "", result.trace);
       // Its steps come from the chart (the stepper, the code's counts): with the view not loaded yet
       // (a phone that never opened the chart), it loads and draws off screen. Once loaded, its own
-      // run listener does that. A C or C++ run has no trace, but its one sentence (no step-through)
-      // comes from the chart too, and a phone shows it in the run row (stage 4).
+      // run listener does that. A plain C or C++ run has no trace, but its one sentence and "Run with
+      // steps" come from the chart too, and a phone shows them in the run row (stage 4).
       if ((result.trace || lang !== "python") && !chartView && file.id === editors.activeId) void ensureChart().then((v) => v.prepareSteps(), () => {});
       // A file deleted during the run takes its errors with it; a renamed one keeps them under its
       // new name (endBuild stores a closed file's results under the path the tool saw).
@@ -1547,6 +1559,12 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       } else {
         const warnings = result.diagnostics.filter((d) => d.severity === "warning").length;
         if (warnings) output.note(`The build had ${plural(warnings, "warning")}: see Problems, or the marks in the code.`, "warning");
+      }
+      // A run with steps whose instrumented build failed ran plain: one plain sentence, and the reason
+      // kept on the stepper's element for a bug report (it may name code the student didn't write).
+      if (result.stepsUnavailable) {
+        L.runSteps.dataset.stepsUnavailable = result.stepsUnavailable;
+        output.note("Steps aren't available for this program, so it ran without them.");
       }
       if (result.skipped?.length) {
         const names = result.skipped.map(nameOf);
@@ -2335,6 +2353,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     fullScreen: () => (fullScreenAvailable() ? { on: document.fullscreenElement !== null } : null),
     act: {
       run: () => void run(),
+      runSteps: () => void run({ steps: true }),
       stop: stopRun,
       save: () => void saveAndSync(),
       open: (path) => void openFile(path, { focus: true }),

@@ -246,17 +246,22 @@ test("the variables row is under the code in Code and at the top of Output; Run 
   for (const item of await legend.all()) expect(overlaps(await box(item), runOverChart), `legend: ${await item.textContent()}`).toBe(false);
 });
 
-test("a C file's one sentence (no step-through) shows on a phone, in the run row", async ({ page }) => {
+test("a C file's one sentence and Run with steps show on a phone, in the run row", async ({ page }) => {
   await openFile(page, "loop.c", LOOP_C);
   await run(page, { timeout: 120_000 });
   const steps = page.locator("#run-steps");
   await expect(steps).toHaveAttribute("data-state", "words");
   const words = page.locator("#run-steps .run-steps-words");
-  await expect(words).toHaveText("Step-through is for Python for now.");
+  await expect(words).toHaveText("Runs the program again and records each step, so it can be slower.");
   await expect(words).toBeInViewport();
   expect(await words.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "the sentence is whole").toBe(true);
-  const [w, runBox] = [await box(words), await box(page.locator("#run-button"))];
-  expect(overlaps(w, runBox), "Run is clear of it").toBe(false);
+  const offer = page.locator("#run-with-steps");
+  await expect(offer).toBeInViewport();
+  expect(await offer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "the button's name is whole").toBe(true);
+  const [w, o, runBox] = [await box(words), await box(offer), await box(page.locator("#run-button"))];
+  expect(overlaps(w, runBox), "Run is clear of the sentence").toBe(false);
+  expect(overlaps(o, runBox), "Run is clear of the button").toBe(false);
+  expect(o.height, "a phone's 44 px target").toBeGreaterThanOrEqual(44);
 });
 
 test("with the keyboard open the dock hides and the run row is a 56 px accessory bar; Run closes the keyboard and the code stays", async ({ page }) => {

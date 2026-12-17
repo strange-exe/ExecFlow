@@ -102,5 +102,17 @@ export const runCountColumn: Extension = Prec.high(
   }),
 );
 
-/** In every file's state (the marks can be set on any file; only Python shows them). */
+/**
+ * The run-count column for C and C++, whose steps come only on request ("Run with steps", the
+ * owner's option 1, 2026-12-17): no spacer, so it takes no width at all until a run with steps
+ * shows counts. A normal Run, and a file never run with steps, look exactly as before.
+ */
+export const runCountColumnOnRequest: Extension = Prec.high(
+  gutter({
+    class: "ce-run-counts",
+    markers: (view) => view.state.field(runStep, false)?.counts ?? RangeSet.empty,
+  }),
+);
+
+/** In every file's state (the marks can be set on any file; Python, C and C++ show them). */
 export const runStepExtension: Extension = [runStep];

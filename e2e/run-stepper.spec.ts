@@ -4,7 +4,7 @@
 // line's runs so far ("x7") with the step's line marked by a pink bar, and the chart marks the step's
 // box (a thicker pink outline) and the connectors taken so far. Left, Right, Home and End step while
 // the stepper has the focus (the code keeps its own arrows). An edit drops the steps; C and C++ get
-// one quiet sentence. Variable values are the program's text: shown only as text.
+// one quiet sentence and "Run with steps" (e2e/run-steps-c.spec.ts). Variable values are the program's text: shown only as text.
 // Every wait is on a state attribute (#run-steps data-state / data-step), never on wording.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
@@ -196,7 +196,7 @@ test.describe("run stepper", () => {
     expect(after).toBeGreaterThan(9000);
   });
 
-  test("C and C++ files: no stepper, one quiet sentence", async ({ page }) => {
+  test("C and C++ files: no stepper until asked, one quiet sentence and Run with steps", async ({ page }) => {
     await openApp(page);
     await importFiles(page, [
       { name: "loop.c", text: "#include <stdio.h>\nint main(void) {\n    for (int i = 0; i < 3; i++) printf(\"%d\\n\", i);\n    return 0;\n}\n" },
@@ -207,11 +207,12 @@ test.describe("run stepper", () => {
       await showChart(page);
       await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
       await expect(steps(page)).toHaveAttribute("data-state", "words");
-      await expect(page.locator("#run-steps .run-steps-words")).toHaveText("Step-through is for Python for now.");
+      await expect(page.locator("#run-steps .run-steps-words")).toHaveText("Runs the program again and records each step, so it can be slower.");
+      await expect(page.locator("#run-with-steps")).toHaveText("Run with steps");
       await expect(page.locator("#run-steps .run-stepper")).toBeHidden();
       await expect(page.locator("#run-vars")).toBeHidden();
-      // No step-through, so no column held for its counts.
-      await expect(page.locator(".ce-run-counts")).toHaveCount(0);
+      // Steps only on request, so no width held for their counts (e2e/run-steps-c.spec.ts runs them).
+      expect((await page.locator(".ce-run-counts").boundingBox())?.width ?? 0).toBe(0);
     }
   });
 

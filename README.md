@@ -87,6 +87,13 @@ and logs nothing, and syncing never goes through it.
   chart shows what parses. Limits: 400 boxes and 40 levels of nesting per function, 1 MB per file.
   Its parser (tree-sitter) downloads the first time a chart is shown for a language (about 1 MB
   for C or Python, 3.7 MB for C++, before compression), and then works offline.
+- Step-through: after a Python run, the chart shows the path the run took and Previous and Next
+  (or the Left and Right arrow keys) walk it a step at a time, with the counts in the code and the
+  variables' values. C and C++ runs are traced only on request: Run with steps (beside the steps,
+  or in Search) builds the program again with a call before each statement and runs it, which can
+  be slower; a normal Run is never changed. Errors and warnings still come from the plain build;
+  values are Python only for now, and macro bodies, lambdas, `#if` blocks, `try` blocks and
+  constexpr functions aren't traced.
 - New from example... (in More file actions, the search, and the empty workspace): nine short
   programs, three each for Python, C and C++, added to your files under a free name and opened.
 - New file (the file list): the name field suggests `name.py, name.c or name.cpp`. A name that won't

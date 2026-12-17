@@ -6,8 +6,10 @@
 // A polite live region says the step once the keys rest, not on every repeat.
 //
 // The model (steps.ts) comes from the Flowchart view, which has the chart the steps are of; the
-// stepper starts at the last step (the whole run, as the chart's trace shows it). C, C++ and the
-// other "no steps" cases show the view's one quiet sentence instead.
+// stepper starts at the last step (the whole run, as the chart's trace shows it). The "no steps"
+// cases show the view's one quiet sentence instead; for C and C++, whose runs are traced only on
+// request, with the "Run with steps" button after it. A C or C++ run with steps records lines, not
+// values: its variables row says so in one sentence.
 //
 // SECURITY: variable names and values are the student's program's text: they go into the page
 // only as textContent (and a title), never as HTML.
@@ -24,9 +26,14 @@ export interface StepSource {
   fileId: string;
   model: StepModel;
   paint(k: number): void;
+  /** The variables row's one sentence when the run recorded no values (a C or C++ run with steps). */
+  valuesNote?: string;
 }
-/** What the stepper shows: steps, a sentence saying why there are none, or nothing. */
-export type StepsShown = StepSource | { fileId: string; words: string } | null;
+/**
+ * What the stepper shows: steps, a sentence saying why there are none, or nothing. `offer`: the
+ * sentence comes with the "Run with steps" button (C and C++, whose runs are traced only on request).
+ */
+export type StepsShown = StepSource | { fileId: string; words: string; offer?: "run-steps" } | null;
 
 /** "step 07 / 19": the step against the last, zero-padded to the last's width. */
 export function stepLabel(k: number, total: number): string {
@@ -101,6 +108,8 @@ export interface StepperHooks {
   step(src: StepSource, k: number, user: boolean): void;
   /** The steps of `fileId` are no longer shown. */
   cleared(fileId: string): void;
+  /** "Run with steps" was pressed (C and C++): run the open file again, traced. */
+  runWithSteps(): void;
 }
 
 const ARROW_LEFT = String.fromCodePoint(0x2190);
@@ -121,7 +130,11 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
   const ticks = h("span", { class: "step-ticks", "aria-hidden": "true" });
   const stepper = h("div", { class: "run-stepper", role: "group", "aria-label": "Step through the run (Left and Right arrows, Home, End)" }, prev, count, next, ticks);
   const said = h("p", { class: "visually-hidden", id: "step-said", role: "status" });
-  host.append(words, stepper, said);
+  // C and C++ (the owner's option 1, 2026-12-17: steps only on request): the tertiary text button
+  // after the sentence, which says that it runs the program again and can be slower.
+  const offer = h("button", { type: "button", class: "text-btn run-steps-offer", id: "run-with-steps" }, "Run with steps");
+  offer.addEventListener("click", () => hooks.runWithSteps());
+  host.append(words, offer, stepper, said);
 
   const varsList = h("ul", { class: "run-vars-list", "aria-label": "Variables" });
   const varsNote = h("p", { class: "run-vars-note" });
@@ -132,10 +145,11 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
   let k = 0;
   let sayTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function setState(state: "none" | "words" | "steps") {
+  function setState(state: "none" | "words" | "steps", offered = false) {
     host.dataset.state = state;
     host.hidden = state === "none";
     words.hidden = state !== "words";
+    offer.hidden = !(state === "words" && offered);
     stepper.hidden = state !== "steps";
     if (state !== "steps") {
       varsHost.hidden = true;
@@ -169,8 +183,20 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
     });
   }
 
-  function renderVars(model: StepModel) {
-    if (model.values === "none") return void (varsHost.hidden = true);
+  function renderVars(model: StepModel, valuesNote?: string) {
+    if (model.values === "none") {
+      // A C or C++ run with steps: the row says in one sentence why it has no values.
+      varsHost.hidden = !valuesNote;
+      if (!valuesNote) return;
+      varsHost.dataset.values = "none";
+      delete varsHost.dataset.known;
+      varsList.replaceChildren();
+      varsList.hidden = true;
+      varsList.removeAttribute("tabindex");
+      varsNote.textContent = valuesNote;
+      varsNote.hidden = false;
+      return;
+    }
     varsHost.hidden = false;
     varsHost.dataset.values = model.values;
     const cut = cutWords(model, k);
@@ -212,7 +238,7 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
     prev.setAttribute("aria-disabled", String(k === 0));
     next.setAttribute("aria-disabled", String(k === model.total - 1));
     renderTicks(model);
-    renderVars(model);
+    renderVars(model, src.valuesNote);
   }
 
   function go(to: number, user: boolean) {
@@ -258,7 +284,7 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
         drop();
         shownFile = shown.fileId;
         words.textContent = shown.words;
-        return setState("words");
+        return setState("words", shown.offer === "run-steps");
       }
       // The same run redrawn (a new chart drawing, a theme change): the step stays, painted anew.
       const same = src !== null && src.fileId === shown.fileId && src.model === shown.model;

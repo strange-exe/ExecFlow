@@ -29,7 +29,7 @@ import { editorTheme, foldMarker, highlightStyle } from "./highlight";
 import { languageForPath, languageSupport } from "./language-support";
 import { forgetWaiting } from "./late-data";
 import { runMarks } from "./run-marks";
-import { runCountColumn, runStepExtension } from "./run-step";
+import { runCountColumn, runCountColumnOnRequest, runStepExtension } from "./run-step";
 import { selectionLayer } from "./selection-layer";
 
 /** Stable id of an open file (not its path, so a rename keeps history and diagnostics). */
@@ -361,8 +361,9 @@ export function fileExtensions(path: string): Extension {
     filePath.of(path),
     EditorView.contentAttributes.of({ "aria-label": `Code editor, ${path}` }),
     EditorView.editorAttributes.of({ "data-language": lang ?? "plain" }),
-    // Python's runs have steps: a column held for their counts (run-step.ts).
-    lang === "python" ? runCountColumn : [],
+    // Python's runs have steps: a column held for their counts (run-step.ts). C and C++ have them
+    // on request: a column with no width until a run with steps fills it.
+    lang === "python" ? runCountColumn : lang === "c" || lang === "cpp" ? runCountColumnOnRequest : [],
   ];
 }
 

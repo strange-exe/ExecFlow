@@ -29,7 +29,7 @@ import {
 } from "../flowchart/export";
 import { kindSwatch, LEGEND, renderChart, stepList, TRACE_LEGEND, traceSwatch } from "../flowchart/render";
 import { lastRun, onRun } from "../flowchart/last-run";
-import { NO_STEPS_WORDS, stepsFor, type StepModel, type StepsResult } from "../flowchart/steps";
+import { C_VALUES_NOTE, NO_STEPS_WORDS, stepsFor, type StepModel, type StepsResult } from "../flowchart/steps";
 import { chipText, edgeKey, ranUntraced, traceChart, traceSummary, type ChartTrace } from "../flowchart/trace";
 import { TRACE_STEPS } from "../runner/run-trace";
 import type { StepsShown } from "./run-stepper";
@@ -351,10 +351,12 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
     if (!shown!.layout) return setState("failed", "The flowchart couldn't be drawn.", true);
     chart = result;
     layout = shown!.layout;
-    // The last run of this file, while its text is still what ran (Python only; C and C++ have none yet).
-    const run = shown!.lang === "python" ? lastRun(shown!.id, shown!.text) : null;
-    // A Python file's first chart is its top level.
-    const program = shown!.picked === 0;
+    // The last traced run of this file, while its text is still what ran (every Python run; a C or
+    // C++ run only with steps, so a plain Run leaves none).
+    const run = lastRun(shown!.id, shown!.text);
+    // A Python file's first chart is its top level; a C or C++ file's charts are all functions.
+    const python = shown!.lang === "python";
+    const program = python && shown!.picked === 0;
     // One run and one function: the same text, so the same chart and the same counts (mapped once).
     const key = run ? `${run.serial}:${shown!.picked}` : "";
     if (run && traceCache?.key !== key) traceCache = { key, value: traceChart(result, run.trace, program) };
@@ -375,7 +377,7 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
     const [short, whole] = traced
       ? ["Last run", "Path of the last run"]
       : untraced
-        ? ["Not traced", "Ran in the last run; generators aren't traced"]
+        ? ["Not traced", python ? "Ran in the last run; generators aren't traced" : "Ran in the last run, without steps"]
         : ["Not called", "Not called in the last run"];
     traceCaption.textContent = short;
     traceCaption.title = whole;
@@ -391,7 +393,7 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
       traceSaid.textContent = traced
         ? traceSummary(result, traced, program, TRACE_STEPS)
         : untraced
-          ? `${result.name} ran in the last run; generators and coroutines aren't traced.`
+          ? python ? `${result.name} ran in the last run; generators and coroutines aren't traced.` : `${result.name} ran in the last run, without steps.`
           : `${result.name} wasn't called in the last run.`;
     }
     if (file.syntaxError !== undefined) {
@@ -423,8 +425,9 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
     const id = shown!.id;
     if (!run || stepsCache?.key !== key) stepsCache = { key, value: stepsFor(result, run?.trace, { program, lang: shown!.lang }) };
     const steps = stepsCache.value;
-    if (!steps.ok) return host.steps({ fileId: id, words: NO_STEPS_WORDS[steps.reason] });
-    host.steps({ fileId: id, model: steps, paint: (k) => paintStep(result, steps, k) });
+    // C and C++ without a run with steps: the sentence and the "Run with steps" action.
+    if (!steps.ok) return host.steps({ fileId: id, words: NO_STEPS_WORDS[steps.reason], ...(steps.reason === "on-request" ? { offer: "run-steps" as const } : {}) });
+    host.steps({ fileId: id, model: steps, paint: (k) => paintStep(result, steps, k), ...(shown!.lang === "python" ? {} : { valuesNote: C_VALUES_NOTE }) });
   }
   /**
    * Elements paintStep restyled, with what their own style said before: render.ts paints colours
