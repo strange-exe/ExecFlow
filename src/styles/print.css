@@ -145,3 +145,30 @@
   font: 400 8pt/1.3 var(--font-ui);
 }
 .print-root[data-boxes="true"] .print-foot { display: none; }
+
+/* The "Flowchart" option (src/flowchart/print-charts.ts): after a file's code, one block per
+   function, its heading kept with its chart and the block never cut across pages (a chart taller
+   than a page arrives as page-high bands, each a block of its own). The SVG is sized by its plan;
+   max-width only guards a paper narrower than the plan's A4 and Letter. */
+.print-charts { margin-top: 12pt; }
+.print-chart {
+  margin-top: 12pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.print-chart-name {
+  margin: 0 0 6pt;
+  color: var(--text);
+  font: 600 10pt/1.3 var(--font-name);
+  overflow-wrap: anywhere;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.print-chart svg { display: block; max-width: 100%; }
+/* Why a chart is missing, the syntax note and a too-wide chart's steps: plain sentences. */
+.print-chart-missing, .print-chart-note, .print-chart-steps {
+  margin: 4pt 0 0;
+  color: var(--text-secondary);
+  font: 400 9pt/1.4 var(--font-ui);
+}
+.print-chart-steps { padding-left: 0; list-style: none; color: var(--text); }

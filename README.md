@@ -57,7 +57,15 @@ and logs nothing, and syncing never goes through it.
   ExecFlow" on every page, and in Chrome and Edge the page number ("Page 2 of 5"). Firefox and
   Safari can't number pages for a web page: there the footer has no page number and is printed
   with each file's code (their print dialog can add its own page numbers). Works offline; the PDF
-  is made by the browser, so its text can be selected and searched.
+  is made by the browser, so its text can be selected and searched. Tick Flowchart (off by
+  default) to follow each C, C++ or Python file with its flowcharts, one per function as the
+  Flowchart tab draws them, under "Flowchart of" and the function's name, in the same colours as
+  the code. A chart is scaled down to fit the page (never below 6 pt text) and never split across
+  two pages; one taller than a page even then goes on over several pages, cut between rows of boxes
+  and headed "continued", and one too wide to read is printed as its steps in words. A file with no
+  chart (another type, too big, or the flowchart tools couldn't download) prints its code with one
+  sentence saying why. The first time, the flowchart tools download first (the dialog says so, and
+  "Print without flowcharts" prints the code at once); after that it works offline too.
 - Share link... (a file's menu in the list, More file actions, and the search): a code link that
   carries the file inside the link (no account needed), or, with GitHub connected, a link to the
   file in your repository or a secret gist. See [Sharing a file](#sharing-a-file).

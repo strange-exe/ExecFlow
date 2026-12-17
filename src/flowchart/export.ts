@@ -63,10 +63,36 @@ export function footerWhat(file: string, chart: Pick<FlowChart, "name">): string
   return chart.name === "Program" ? `${name}, top level` : `${name}, function ${chart.name}`;
 }
 
-/** The export's size in CSS px: the chart, widened if the footer needs it, plus the footer. */
-export function exportSize(layout: Layout, what: string): { width: number; height: number; footerWidth: number } {
+/** The export's size in CSS px: the chart, widened if the footer needs it, plus the footer (`what` null: no footer). */
+export function exportSize(layout: Layout, what: string | null): { width: number; height: number; footerWidth: number } {
+  if (what === null) return { width: Math.ceil(layout.width), height: Math.ceil(layout.height), footerWidth: 0 };
   const footerWidth = 2 * FOOTER.margin + FOOTER.mark + FOOTER.gap + (FOOTER_TEXT.length + [...what].length) * FOOTER.textW + FOOTER.between;
   return { width: Math.ceil(Math.max(layout.width, footerWidth)), height: Math.ceil(layout.height + FOOTER.height), footerWidth };
+}
+
+let probe: CanvasRenderingContext2D | null | undefined;
+/** A CSS colour as #rrggbb (the canvas spells opaque colours so), or `fallback` when it isn't one. */
+export function cssHex(value: string, fallback: string): string {
+  probe ??= document.createElement("canvas").getContext("2d");
+  const v = value.trim();
+  if (!probe || !v) return fallback;
+  // Set over two different colours: an invalid value leaves each as it was, a valid one wins both.
+  const read = (base: string) => ((probe!.fillStyle = base), (probe!.fillStyle = v), String(probe!.fillStyle));
+  const [a, b] = [read("#000000"), read("#ffffff")];
+  return a === b && /^#[0-9a-f]{6}$/.test(a) ? a : fallback;
+}
+
+/**
+ * The export's look: "print" is Print-safe light; "match" reads the editor's theme from `css` (the
+ * computed style of an element under the theme), each token resolved to #rrggbb, the print ink where one isn't.
+ */
+export function lookFrom(css: Pick<CSSStyleDeclaration, "getPropertyValue">, choice: "print" | "match"): ExportLook {
+  const print = printColors();
+  const fonts = { codeFont: css.getPropertyValue("--font-code").trim() || "monospace", uiFont: css.getPropertyValue("--font-ui").trim() || "sans-serif" };
+  if (choice === "print") return { colors: print, ...fonts };
+  const colors = { ...print };
+  for (const k of Object.keys(print) as (keyof ExportColors)[]) colors[k] = cssHex(css.getPropertyValue(`--${k}`), print[k]);
+  return { colors, ...fonts };
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -85,19 +111,31 @@ export interface ExportInput {
   look: ExportLook;
   /** The run trace on screen, exported as drawn: widths and pass-count chips. */
   trace?: ChartTrace | null;
+  /** The footer under the chart (default on). Save as PDF's pages have their own, so its charts have none. */
+  footer?: boolean;
+  /** The accessible name and title, when not "Flowchart of <function> in <file>" (a printed chart's part). */
+  label?: string;
+  /** A longer text alternative, as the SVG's <desc> (Save as PDF puts the steps as text there). */
+  desc?: string;
 }
 
 /** The export as an <svg> element: title, ground, the chart, then the footer. Serialize it with XMLSerializer. */
 export function exportSvg(input: ExportInput, doc: SvgDocument = document): SVGSVGElement {
   const { chart, layout, file, look } = input;
+  const footed = input.footer !== false;
   const what = footerWhat(file, chart);
-  const { width, height } = exportSize(layout, what);
+  const { width, height } = exportSize(layout, footed ? what : null);
   const fileName = nameText(nameOf(file) || file);
-  const title = `Flowchart of ${chart.name} in ${fileName}`;
+  const title = input.label ?? `Flowchart of ${chart.name} in ${fileName}`;
   const root = el(doc, "svg", { xmlns: NS, viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": title }) as SVGSVGElement;
   const titleEl = el(doc, "title", {});
   titleEl.textContent = title;
   root.appendChild(titleEl);
+  if (input.desc !== undefined) {
+    const descEl = el(doc, "desc", {});
+    descEl.textContent = input.desc;
+    root.appendChild(descEl);
+  }
   root.appendChild(el(doc, "rect", { x: 0, y: 0, width, height, fill: look.colors.bg }));
   const drawing = renderChart(
     chart,
@@ -115,6 +153,7 @@ export function exportSvg(input: ExportInput, doc: SvgDocument = document): SVGS
   drawing.setAttribute("x", String(Math.round((width - layout.width) / 2)));
   drawing.setAttribute("y", "0");
   root.appendChild(drawing);
+  if (!footed) return root;
 
   const y = layout.height;
   const footer = el(doc, "g", {});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  choiceProblem, cleanPrintOptions, cssText, DEFAULT_PRINT_OPTIONS, fallbackFooter, MADE_WITH, NEXT_STEP, pageName, pageRules, PRINT_LINE_CAP,
-  PRINT_OPTIONS_KEY, printMessage, printTitle, readPrintOptions, writePrintOptions,
+  chartMissing, chartSyntaxNote, choiceProblem, cleanPrintOptions, cssText, DEFAULT_PRINT_OPTIONS, fallbackFooter, MADE_WITH, NEXT_STEP, pageName, pageRules,
+  PRINT_LINE_CAP, PRINT_OPTIONS_KEY, printMessage, printTitle, readPrintOptions, writePrintOptions, type ChartMissing,
 } from "./print";
 
 const cp = (n: number) => String.fromCodePoint(n);
@@ -9,24 +9,26 @@ const cp = (n: number) => String.fromCodePoint(n);
 const unescape = (text: string) => text.replace(/\\([0-9a-f]{1,6}) /g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)));
 
 describe("print options", () => {
-  it("default to the print-safe ink with line numbers and the footer on", () => {
-    expect(DEFAULT_PRINT_OPTIONS).toEqual({ colours: "print", numbers: true, footer: true });
+  it("default to the print-safe ink with line numbers and the footer on, and no flowcharts (the output before they existed)", () => {
+    expect(DEFAULT_PRINT_OPTIONS).toEqual({ colours: "print", numbers: true, footer: true, flowchart: false });
     expect(PRINT_OPTIONS_KEY).toBe("codeeditor:print");
   });
 
   it("are cleaned field by field (the migration too): odd values fall back, unknown keys go", () => {
     expect(cleanPrintOptions({})).toEqual(DEFAULT_PRINT_OPTIONS);
-    expect(cleanPrintOptions({ colours: "neon", numbers: "no", footer: 0, x: 1 })).toEqual(DEFAULT_PRINT_OPTIONS);
-    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false })).toEqual({ colours: "theme", numbers: false, footer: false });
+    expect(cleanPrintOptions({ colours: "neon", numbers: "no", footer: 0, flowchart: "yes", x: 1 })).toEqual(DEFAULT_PRINT_OPTIONS);
+    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false, flowchart: true })).toEqual({ colours: "theme", numbers: false, footer: false, flowchart: true });
+    // Options stored before the flowchart existed keep their choices and get it off.
+    expect(cleanPrintOptions({ colours: "theme", numbers: false, footer: false })).toEqual({ colours: "theme", numbers: false, footer: false, flowchart: false });
     for (const odd of [null, [], "text", 3]) expect(cleanPrintOptions(odd)).toEqual(DEFAULT_PRINT_OPTIONS);
   });
 
   it("read and write through storage that may throw or hold junk", () => {
     const data = new Map<string, string>();
     const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
-    writePrintOptions(storage, { colours: "theme", numbers: false, footer: true });
-    expect(JSON.parse(data.get(PRINT_OPTIONS_KEY)!)).toEqual({ colours: "theme", numbers: false, footer: true });
-    expect(readPrintOptions(storage)).toEqual({ colours: "theme", numbers: false, footer: true });
+    writePrintOptions(storage, { colours: "theme", numbers: false, footer: true, flowchart: true });
+    expect(JSON.parse(data.get(PRINT_OPTIONS_KEY)!)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true });
+    expect(readPrintOptions(storage)).toEqual({ colours: "theme", numbers: false, footer: true, flowchart: true });
     data.set(PRINT_OPTIONS_KEY, "{not json");
     expect(readPrintOptions(storage)).toEqual(DEFAULT_PRINT_OPTIONS);
     const throwing = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("SecurityError"); } };
@@ -108,5 +110,26 @@ describe("the rest", () => {
     expect(printMessage({ kind: "partial", paths: ["labs/a.py", "b.py"] }).text).toBe("Some colours are missing in a.py, b.py: the file was still being read.");
     expect(printMessage({ kind: "print-failed" }).tone).toBe("error");
     expect(printMessage({ kind: "prepare-failed" })).toEqual({ text: "Couldn't prepare the pages. Check the connection, then try again.", tone: "error" });
+    expect(printMessage({ kind: "charting" })).toEqual({ text: "Drawing the flowcharts. The first time, the flowchart tools download first.", tone: "info" });
+  });
+
+  it("one plain sentence for every reason a flowchart is missing from the PDF", () => {
+    const cases: [ChartMissing, string][] = [
+      [{ why: "language" }, "No flowchart: flowcharts are drawn for C, C++ and Python files."],
+      [{ why: "empty" }, "No flowchart: this file is empty."],
+      [{ why: "no-functions" }, "No flowchart: this file has no functions yet."],
+      [{ why: "file-too-big", detail: "the file is larger than 1024 KB" }, "No flowchart: this file is too big for a flowchart (the file is larger than 1024 KB)."],
+      [{ why: "too-big", detail: "it has more than 400 steps" }, "No flowchart: this function has more than 400 steps."],
+      [{ why: "too-big", detail: "its code is nested more than 40 levels deep" }, "No flowchart: this function's code is nested more than 40 levels deep."],
+      [{ why: "load-failed", language: "C++" }, "No flowchart: the C++ flowchart tools couldn't be downloaded. Connect to the internet, then save the PDF again."],
+      [{ why: "unavailable" }, "No flowchart: the flowchart tools couldn't load. Check the connection, then save the PDF again."],
+      [{ why: "timeout" }, "No flowchart: it took too long to draw."],
+      [{ why: "failed" }, "No flowchart: it couldn't be drawn."],
+      [{ why: "skipped" }, "No flowchart: the PDF was made without waiting for it."],
+      [{ why: "cap", cap: 100 }, "No flowchart: one PDF holds up to 100 flowcharts."],
+      [{ why: "too-wide" }, "This flowchart is too wide to print at a readable size, so its steps are listed as text."],
+    ];
+    for (const [m, words] of cases) expect(chartMissing(m), m.why).toBe(words);
+    expect(chartSyntaxNote(4)).toBe("Line 4 has a mistake, so these flowcharts may be incomplete.");
   });
 });

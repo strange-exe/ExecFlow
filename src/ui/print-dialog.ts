@@ -2,13 +2,16 @@
 // browser's own print dialog over a print-only layout of them (print-view.ts), where "Save as PDF"
 // is one of the printers. A lazy chunk with its stylesheet; CodeMirror's part (the highlighting,
 // editor/print-render.ts) is fetched when the dialog opens and used on the primary action. Built per
-// opening and removed on close. State attributes for tests: the dialog's data-state ("ready",
-// "preparing"), #app data-print and data-prints (print-view.ts).
+// opening and removed on close. With the "Flowchart" option, the files' flowcharts are drawn after
+// the code is ready (ui/print-charts.ts, a lazy chunk of its own) and printed after each file's code.
+// State attributes for tests: the dialog's data-state ("ready", "preparing", "charting"), #app
+// data-print and data-prints (print-view.ts).
 import "../styles/print.css";
+import { editorLanguage } from "../core/languages";
 import { nameOf, parentOf } from "../core/paths";
 import {
-  choiceProblem, cleanPrintOptions, MADE_WITH, NEXT_STEP, printMessage, readPrintOptions, writePrintOptions,
-  type PrintMessage, type PrintOptions,
+  chartMissing, choiceProblem, cleanPrintOptions, MADE_WITH, NEXT_STEP, printMessage, readPrintOptions, writePrintOptions,
+  type ChartMissing, type PrintMessage, type PrintOptions,
 } from "../core/print";
 import type { PrintedFile, PrintSource } from "../editor/print-render";
 import { closesDialog, dialogShell, openModal } from "./dialogs";
@@ -89,6 +92,7 @@ export function openPrintDialog(args: PrintDialogArgs): void {
     return { input, row: h("div", { class: "pdf-choice" }, input, h("label", { for: id }, label), hint ? h("p", { class: "pdf-hint", id: `${id}-hint` }, hint) : null) };
   };
   const numbers = box("pdf-numbers", options.numbers, "Line numbers");
+  const flowchart = box("pdf-flowchart", options.flowchart, "Flowchart", "After each C, C++ or Python file: one chart per function.");
   const footer = box(
     "pdf-footer", options.footer, `"${MADE_WITH}" footer`,
     boxes ? `On every page: the file, the page number, the date and "${MADE_WITH}".` : `The file, the date and "${MADE_WITH}". This browser can't number the pages.`,
@@ -99,21 +103,28 @@ export function openPrintDialog(args: PrintDialogArgs): void {
       "div",
       { class: "pdf-options" },
       h("fieldset", null, h("legend", null, "Colours"), printRadio.row, themeRadio.row),
-      h("fieldset", null, h("legend", null, "Show"), numbers.row, footer.row),
+      h("fieldset", null, h("legend", null, "Show"), numbers.row, flowchart.row, footer.row),
     ),
   );
 
   const status = h("p", { class: "result-line pdf-status", id: "pdf-status", role: "status" });
+  // The way out while the flowcharts are drawn (their tools may be downloading): the code prints now.
+  const skip = h("button", { type: "button", class: "text-btn", id: "pdf-skip-charts", hidden: true }, "Print without flowcharts");
   const cancel = h("button", { type: "button", class: "btn" }, "Cancel");
   const primary = h("button", { type: "button", class: "btn primary", id: "pdf-print" }, icon("printer"), "Open print dialog");
-  dialog.append(h("div", { class: "dialog-actions pdf-actions" }, status, cancel, primary));
+  dialog.append(h("div", { class: "dialog-actions pdf-actions" }, status, skip, cancel, primary));
 
   // ---------------------------------------------------------------- wiring
   const changed = () => {
-    options = cleanPrintOptions({ colours: themeRadio.input.checked ? "theme" : "print", numbers: numbers.input.checked, footer: footer.input.checked });
+    options = cleanPrintOptions({
+      colours: themeRadio.input.checked ? "theme" : "print", numbers: numbers.input.checked, footer: footer.input.checked, flowchart: flowchart.input.checked,
+    });
     writePrintOptions(args.storage, options);
   };
-  for (const input of [printRadio.input, themeRadio.input, numbers.input, footer.input]) input.addEventListener("change", changed);
+  for (const input of [printRadio.input, themeRadio.input, numbers.input, flowchart.input, footer.input]) input.addEventListener("change", changed);
+  /** Stops the flowcharts being drawn (null when none are). */
+  let stopCharts: (() => void) | null = null;
+  skip.addEventListener("click", () => stopCharts?.());
   const chosen = () => args.files.filter((p) => boxesByPath.get(p)?.checked);
   function showError(m: PrintMessage | null) {
     live.replaceChildren(...(m ? [h("p", { class: "field-error", id: "pdf-files-error" }, icon("warning-circle"), h("span", null, printMessage(m).text))] : []));
@@ -178,8 +189,10 @@ export function openPrintDialog(args: PrintDialogArgs): void {
         return fail({ kind: "prepare-failed" });
       }
       if (!dialog.open) return; // closed while preparing: nothing prints
+      const charts = options.flowchart ? await drawCharts(sources) : null;
+      if (!dialog.open) return; // closed while the flowcharts were drawn: nothing prints
       const font = getComputedStyle(document.body).fontFamily;
-      const layout = buildLayout(printed, options, { date: footerDate(new Date()), boxes, font });
+      const layout = buildLayout(printed, options, { date: footerDate(new Date()), boxes, font }, charts);
       const partial = printed.filter((f) => f.partial).map((f) => f.path);
       // The dialog closes first, so the app is what's left behind the print dialog and focus goes back where it was.
       dialog.close();
@@ -196,6 +209,37 @@ export function openPrintDialog(args: PrintDialogArgs): void {
       busy = false;
     }
   }
+  /**
+   * Each file's flowcharts, as print nodes, in the files' order. Never blocks the PDF: the student
+   * can print without them, and any file whose chart can't be drawn gets a sentence instead.
+   */
+  async function drawCharts(sources: readonly PrintSource[]): Promise<HTMLElement[][]> {
+    dialog.dataset.state = "charting";
+    say({ kind: "charting" });
+    skip.hidden = false;
+    let stopped = false;
+    stopCharts = () => (stopped = true);
+    try {
+      const { printCharts } = await import("./print-charts");
+      const run = printCharts(
+        sources.map((s) => ({ path: s.path, text: s.state ? s.state.doc.toString() : s.text })),
+        options.colours,
+        getComputedStyle(args.app),
+      );
+      stopCharts = () => run.stop();
+      if (stopped || !dialog.open) run.stop();
+      return await run.done;
+    } catch {
+      // The flowchart code couldn't load (a lazy chunk, offline before it was kept): the code still prints.
+      return sources.map((s) => {
+        const why: ChartMissing = editorLanguage(nameOf(s.path)) ? { why: "unavailable" } : { why: "language" };
+        return [h("div", { class: "print-charts" }, h("p", { class: "print-chart-missing" }, chartMissing(why)))];
+      });
+    } finally {
+      stopCharts = null;
+      skip.hidden = true;
+    }
+  }
   function fail(m: PrintMessage | null) {
     dialog.dataset.state = "ready";
     say(m);
@@ -207,6 +251,8 @@ export function openPrintDialog(args: PrintDialogArgs): void {
   });
 
   dialog.addEventListener("close", () => {
+    // Cancel or Escape while the flowcharts are drawn: their worker stops, and nothing prints.
+    stopCharts?.();
     dialog.remove();
     open = false;
   }, { once: true });
