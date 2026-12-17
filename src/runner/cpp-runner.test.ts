@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunHooks, RunRequest } from "../core/types";
+import type { RunHooks, RunRequest, ToolDiagnostic } from "../core/types";
 import type { FromCompiler, FromProgram } from "./clang-protocol";
 import { TailWriter } from "./cpp-output-tail";
 import { acceptWritten, BOOT_TIMEOUT_MS, CppRunner, crashMessage, PCH_TIMEOUT_MS, STEP_TIMEOUT_MS, summarize } from "./cpp-runner";
@@ -610,5 +610,68 @@ describe("files a program wrote", () => {
     expect(summarize([e("a/x.c")])).toBe("1 error in x.c");
     expect(summarize([e("a.c"), e("b.c"), e("c.c"), e("d.c")])).toBe("4 errors in 4 files");
     expect(summarize([e(null)])).toBe("1 error");
+  });
+});
+
+describe("practice checks: one build, then one run per case", () => {
+  const OK_BUILD = { ok: true, stage: "link" as const, wasm: new Uint8Array([0]), diagnostics: [] as ToolDiagnostic[], compileMs: 1, linkMs: 1, compiled: 1, reused: 0, recycle: false };
+
+  it("builds once and runs the program once per input, in order, each with its own input, arguments and output cap", async () => {
+    const { runner, compiler, programs } = setup(true);
+    runner.prepare();
+    compiler().reply({ type: "ready", ms: 1 });
+    const { h, out, phases } = hooks();
+    const results: [number, string][] = [];
+    const done = runner.runEach({ ...REQ, limits: { timeoutMs: 5000, outputCap: 4 } }, [{ stdin: "1\n" }, { stdin: "2\n", args: ["x y"] }, { stdin: "" }], h, (i, r) => void results.push([i, r.status]));
+    await tick();
+    const b = compiler().last("build") as { id: number };
+    compiler().reply({ type: "built", id: b.id, ...OK_BUILD });
+    for (const [i, exitCode] of [[0, 0], [1, 2], [2, 0]] as const) {
+      await tick();
+      const program = running(programs);
+      const run = program.last("run") as { stdin: string; args: string[] };
+      expect(run.stdin).toBe(["1\n", "2\n", ""][i]);
+      expect(run.args).toEqual(i === 1 ? ["ex1", "x y"] : ["ex1"]);
+      program.reply({ type: "out", stream: "stdout", text: `case${i}` });
+      program.reply({ type: "done", exitCode, truncated: false, ms: 1, written: [] });
+    }
+    expect(await done).toBeNull();
+    expect(compiler().sent.filter((m) => m.type === "build")).toHaveLength(1);
+    expect(results).toEqual([[0, "output-limit"], [1, "output-limit"], [2, "output-limit"]]);
+    expect(out).toEqual(["stdout:case", "stdout:case", "stdout:case"]);
+    expect(phases.filter((p) => p === "running")).toHaveLength(3);
+    expect(runner.state).toBe("ready");
+  });
+
+  it("a failed build is the one result: no case runs", async () => {
+    const { runner, compiler, programs } = setup(true);
+    runner.prepare();
+    compiler().reply({ type: "ready", ms: 1 });
+    const each = vi.fn();
+    const done = runner.runEach(REQ, [{ stdin: "" }, { stdin: "" }], hooks().h, each);
+    await tick();
+    const b = compiler().last("build") as { id: number };
+    compiler().reply({ ...OK_BUILD, type: "built", id: b.id, ok: false, stage: "compile", wasm: undefined, diagnostics: [{ path: "lab/ex1.c", line: 2, unit: "utf8-byte", base: 1, severity: "error", message: "x", source: "clang" }] });
+    expect(await done).toMatchObject({ status: "build-failed", message: "The program didn't compile: 1 error in ex1.c." });
+    expect(each).not.toHaveBeenCalled();
+    expect(programs.some((p) => p.last("run"))).toBe(false);
+  });
+
+  it("Stop ends the case running and every case after it", async () => {
+    const { runner, compiler, programs } = setup(true);
+    runner.prepare();
+    compiler().reply({ type: "ready", ms: 1 });
+    const results: string[] = [];
+    const done = runner.runEach(REQ, [{ stdin: "" }, { stdin: "" }, { stdin: "" }], hooks().h, (_, r) => void results.push(r.status));
+    await tick();
+    compiler().reply({ type: "built", id: (compiler().last("build") as { id: number }).id, ...OK_BUILD });
+    await tick();
+    running(programs).reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    await tick();
+    running(programs);
+    runner.stop();
+    expect(await done).toBeNull();
+    expect(results).toEqual(["ok", "stopped"]);
+    expect(programs.filter((p) => p.last("run"))).toHaveLength(2);
   });
 });
