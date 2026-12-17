@@ -168,6 +168,15 @@ export interface FakeEntry {
   type: "blob" | "commit";
 }
 
+/** A commit the fake holds (author and date for History's REST answers). */
+export interface FakeCommit {
+  tree: string;
+  parents: string[];
+  message: string;
+  author: string;
+  date: string;
+}
+
 /** A file for remoteCommit: text, exact bytes, or a link/submodule. null deletes the path. */
 export type RemoteChange = string | Uint8Array | null | { bytes?: Uint8Array; text?: string; mode?: string; submodule?: string };
 
@@ -220,7 +229,7 @@ export function createFakeGitHub(options: FakeGitHubOptions = {}) {
   const accepted = new Set<string>([token]);
   const blobs = new Map<string, Uint8Array>();
   const trees = new Map<string, Map<string, FakeEntry>>();
-  const commits = new Map<string, { tree: string; parents: string[]; message: string }>();
+  const commits = new Map<string, FakeCommit>();
   const refs = new Map<string, string>();
   const log: string[] = [];
   const requests: FakeRequest[] = [];
@@ -249,6 +258,52 @@ export function createFakeGitHub(options: FakeGitHubOptions = {}) {
     }
     return false;
   };
+  /** Commits reachable from `head`, newest first (dates only grow in the fake, so newest = latest made). */
+  const walk = (head: string): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const stack = [head];
+    while (stack.length) {
+      const s = stack.pop()!;
+      if (seen.has(s) || !commits.has(s)) continue;
+      seen.add(s);
+      out.push(s);
+      stack.push(...commits.get(s)!.parents);
+    }
+    return out.sort((a, b) => (commits.get(b)!.date < commits.get(a)!.date ? -1 : 1));
+  };
+  const treeOf = (sha: string | undefined) => (sha && commits.has(sha) ? trees.get(commits.get(sha)!.tree)! : new Map<string, FakeEntry>());
+  /** A commit changed `path` (against its first parent). */
+  const touches = (sha: string, path: string) => treeOf(sha).get(path)?.sha !== treeOf(commits.get(sha)!.parents[0]).get(path)?.sha;
+  const lines = (sha: string | undefined) => (sha && blobs.has(sha) ? new TextDecoder().decode(blobs.get(sha)).split("\n").filter((l, i, a) => i < a.length - 1 || l !== "").length : 0);
+  /** Get a commit's file list: added, removed or modified against the first parent (no rename detection). */
+  function changedFiles(sha: string) {
+    const now = treeOf(sha);
+    const before = treeOf(commits.get(sha)!.parents[0]);
+    const out: Record<string, unknown>[] = [];
+    for (const p of [...new Set([...now.keys(), ...before.keys()])].sort()) {
+      const a = before.get(p);
+      const b = now.get(p);
+      if (a?.sha === b?.sha) continue;
+      const status = !a ? "added" : !b ? "removed" : "modified";
+      out.push({ sha: b?.sha ?? null, filename: p, status, additions: status === "removed" ? 0 : lines(b?.sha), deletions: status === "added" ? 0 : lines(a?.sha), changes: 0, blob_url: "https://github.com/x", raw_url: "https://github.com/x", contents_url: "https://api.github.com/x", patch: "@@ not used @@" });
+    }
+    return out;
+  }
+  function restCommit(sha: string) {
+    const c = commits.get(sha)!;
+    const who = { name: c.author, email: "author@example.com", date: c.date };
+    return {
+      sha,
+      node_id: "C_fake",
+      commit: { author: who, committer: who, message: c.message, tree: { sha: c.tree, url: "https://api.github.com/x" }, url: "https://api.github.com/x", comment_count: 0 },
+      url: "https://api.github.com/x",
+      html_url: `https://github.com/${owner}/${repo}/commit/${sha}`,
+      author: { login: "someone", avatar_url: "https://avatars.githubusercontent.com/u/1" },
+      committer: null,
+      parents: c.parents.map((p) => ({ sha: p, url: "https://api.github.com/x" })),
+    };
+  }
   async function putBlob(bytes: Uint8Array): Promise<string> {
     const sha = await gitBlobSha(bytes);
     blobs.set(sha, bytes.slice());
@@ -259,9 +314,11 @@ export function createFakeGitHub(options: FakeGitHubOptions = {}) {
     trees.set(sha, map);
     return sha;
   }
-  async function putCommit(tree: string, parents: string[], message: string): Promise<string> {
-    const sha = await hex(`commit ${tree} ${parents.join(",")} ${message} ${++counter}`);
-    commits.set(sha, { tree, parents, message });
+  async function putCommit(tree: string, parents: string[], message: string, author = "Test Author"): Promise<string> {
+    const n = ++counter;
+    const sha = await hex(`commit ${tree} ${parents.join(",")} ${message} ${n}`);
+    // One minute apart from 2026-01-01, so newer commits have later dates.
+    commits.set(sha, { tree, parents, message, author, date: new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString() });
     return sha;
   }
   function listing(map: Map<string, FakeEntry>, recursive: boolean) {
@@ -331,6 +388,34 @@ export function createFakeGitHub(options: FakeGitHubOptions = {}) {
       if (!commits.has(a) || !commits.has(b)) return json(404, { message: "Not Found" });
       const status = a === b ? "identical" : isAncestor(a, b) ? "ahead" : isAncestor(b, a) ? "behind" : "diverged";
       return json(200, { status, commits: [] });
+    }
+    // History's REST reads (List commits, Get a commit), shaped as docs.github.com/en/rest/commits/commits.
+    if (method === "GET" && (m = path.match(/^\/commits(?:\/([0-9a-f]{40}))?(?:\?(.*))?$/))) {
+      const query = new URLSearchParams(m[2] ?? "");
+      const perPage = Math.min(100, Number(query.get("per_page") ?? 30) || 30);
+      const page = Math.max(1, Number(query.get("page") ?? 1) || 1);
+      if (m[1]) {
+        const c = commits.get(m[1]);
+        if (!c) return json(404, { message: "No commit found for SHA" });
+        const files = changedFiles(m[1]);
+        const filesPer = Math.min(300, Number(query.get("per_page") ?? 300) || 300);
+        const slice = files.slice((page - 1) * filesPer, page * filesPer);
+        const more = page * filesPer < files.length && page < 10;
+        return json(200, { ...restCommit(m[1]), files: slice }, more ? { link: `<https://api.github.com/repositories/1/commits/${m[1]}?page=${page + 1}>; rel="next"` } : {});
+      }
+      if (!ref) return json(409, { message: "Git Repository is empty." });
+      const start = query.get("sha") ?? branch;
+      const head = /^[0-9a-f]{40}$/.test(start) ? start : refs.get(`heads/${start}`);
+      if (!head || !commits.has(head)) return json(404, { message: "Not Found" });
+      const filter = query.get("path");
+      const all = walk(head).filter((sha) => filter === null || touches(sha, filter));
+      const shas = all.slice((page - 1) * perPage, page * perPage);
+      const more = page * perPage < all.length;
+      const etag = `W/"${await hex(`list ${shas.join(",")} ${more}`)}"`;
+      if (headers.get("if-none-match") === etag) return json(304, null, { etag });
+      const extra: Record<string, string> = { etag };
+      if (more) extra.link = `<https://api.github.com/repositories/1/commits?sha=${start}&page=${page + 1}>; rel="next", <https://api.github.com/repositories/1/commits?sha=${start}&page=99>; rel="last"`;
+      return json(200, shas.map(restCommit), extra);
     }
     if (method === "POST" && path === "/git/blobs") {
       if (body?.encoding !== "base64" || typeof body.content !== "string") return json(422, { message: "Invalid request." });
@@ -459,14 +544,14 @@ export function createFakeGitHub(options: FakeGitHubOptions = {}) {
    * Paths are taken as they are, unchecked, so tests can plant names ExecFlow must ignore.
    * `root: true` makes a commit with no parents (a rewritten history).
    */
-  async function remoteCommit(changes: Record<string, RemoteChange>, opts: { root?: boolean; message?: string } = {}): Promise<string> {
+  async function remoteCommit(changes: Record<string, RemoteChange>, opts: { root?: boolean; message?: string; author?: string } = {}): Promise<string> {
     const ref = refs.get(`heads/${branch}`);
     const map = new Map(headTree());
     for (const [p, change] of Object.entries(changes)) {
       if (change === null) map.delete(p);
       else map.set(p, await entryFor(change));
     }
-    const commit = await putCommit(await putTree(map), ref && !opts.root ? [ref] : [], opts.message ?? "web edit");
+    const commit = await putCommit(await putTree(map), ref && !opts.root ? [ref] : [], opts.message ?? "web edit", opts.author);
     refs.set(`heads/${branch}`, commit);
     return commit;
   }
