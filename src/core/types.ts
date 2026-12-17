@@ -107,6 +107,12 @@ export interface RunRequest {
   args?: string[];
   limits: RunLimits;
   build?: BuildOptions;
+  /**
+   * C/C++ "Run with steps" (the owner's option 1, 2026-12-17: only on request): after the plain
+   * build, an instrumented build is run instead, to record the lines it runs (RunResult.trace).
+   * A normal Run never sets it, and is then built and run exactly as before.
+   */
+  steps?: boolean;
 }
 
 export type RunPhase = "downloading" | "booting" | "compiling" | "linking" | "running";
@@ -145,14 +151,22 @@ export interface RunResult {
    */
   written?: WorkspaceFile[];
   ms: { build?: number; run?: number };
-  /** Python only: the lines the run file's own code ran, for the flowchart's run trace. */
+  /**
+   * The lines the run file's own code ran, for the flowchart's run trace: every Python run, and a
+   * C/C++ run with steps (RunRequest.steps).
+   */
   trace?: RunTrace;
+  /**
+   * C/C++ run with steps only: the steps couldn't be recorded, so the program ran without them.
+   * Why, for a bug report (never shown as an error: it may refer to code the user didn't write).
+   */
+  stepsUnavailable?: string;
 }
 
 /**
- * The lines a run executed in the file that was run (not in modules it imported), as the Python
- * runner records them: one (call, line) pair per line event, in order. flowchart/trace.ts maps them
- * onto a chart's connectors.
+ * The lines a run executed in the file that was run (not in modules it imported, nor a C/C++
+ * program's other files), as the Python runner or a C/C++ run with steps records them: one (call,
+ * line) pair per line event, in order. flowchart/trace.ts maps them onto a chart's connectors.
  */
 export interface RunTrace {
   /**

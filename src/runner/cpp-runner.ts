@@ -5,10 +5,12 @@
 import { joinPath, nameOf, splitExtension, isConflictCopy, isInside, tryNormalizePath } from "../core/paths";
 import { checkBytes, MAX_FILE_BYTES } from "../core/safety";
 import type { RunHooks, RunRequest, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
-import type { FromCompiler, FromProgram, ToCompiler, ToProgram } from "./clang-protocol";
+import type { BuiltSteps, FromCompiler, FromProgram, ToCompiler, ToProgram } from "./clang-protocol";
 import { checkBuildOptions, includeClosure } from "./cpp-build";
 import { cppHints } from "./hints";
 import { createOutputTail, readOutputTail } from "./cpp-output-tail";
+import { createStepsBuffer, readStepsTrace } from "./cpp-steps-trace";
+import { checkTrace } from "./run-trace";
 import { createInputChannel, sendInput } from "./input-channel";
 import { leaveOutUnused, planProgram, type ProgramPlan } from "./program";
 import { leftOutWords } from "../ui/run-words";
@@ -315,9 +317,13 @@ export class CppRunner {
     // Hints read the program's own files only: plan.mounted is every C/C++ file of the workspace.
     const sources = programSources(finalPlan);
     const hints = (status: RunStatus) => cppHints({ sources, units: finalPlan.units.map((u) => u.path), diagnostics: finished.diagnostics, status });
+    /** Set when a build with steps took too long: build() has replaced the compiler already. */
+    let replaced = false;
+    let recycleAfter = finished.recycle;
     // A compiler past its memory budget (or one that crashed) is replaced once it is idle again.
     const recycle = () => {
-      if (!finished.recycle) return this.setState("ready");
+      if (replaced) return;
+      if (!recycleAfter) return this.setState("ready");
       this.restartCompiler();
       this.prepare();
     };
@@ -334,13 +340,43 @@ export class CppRunner {
       };
     }
 
+    // ---- Run with steps only: the instrumented build, after the plain one gave the user's errors and
+    // warnings. If it can't be had, the plain program runs and the result says why (stepsUnavailable). ----
+    let wasm = finished.wasm!;
+    let steps: BuiltSteps | null = null;
+    let stepsUnavailable: string | undefined;
+    if (req.steps) {
+      const traced = await this.build(req, finalPlan, hooks, cancelled, true);
+      if (traced === "stopped") {
+        this.active = null;
+        return { status: "stopped", exitCode: null, diagnostics: [], skipped: finalPlan.skipped, ms: { build: performance.now() - started } };
+      }
+      if (typeof traced === "string") {
+        replaced = true;
+        stepsUnavailable = "the build with steps took too long";
+      } else {
+        if (traced.recycle) recycleAfter = true;
+        const map = traced.ok ? checkStepsMap(traced.steps) : null;
+        if (traced.ok && traced.wasm && map) {
+          wasm = traced.wasm;
+          steps = map;
+        } else {
+          stepsUnavailable = traced.ok ? "the build with steps sent no usable step map"
+            : traced.stepsError || (traced.internalError ? `the build with steps crashed (${traced.internalError})` : "the build with steps failed");
+        }
+      }
+    }
+
     // ---- phase 2: run the program in a fresh worker; only this part has the time limit ----
     hooks.onPhase("running");
-    const run = await this.execute(req, finalPlan, finished.wasm!, hooks);
+    const run = await this.execute(req, finalPlan, wasm, hooks, steps);
     this.active = null;
     recycle();
     const diagnostics = [...buildDiagnostics, ...run.runtime, ...hints(run.status)];
-    return { ...run.result, diagnostics, skipped: finalPlan.skipped, ...left, ms: { build: buildMs, run: run.result.ms.run } };
+    return {
+      ...run.result, diagnostics, skipped: finalPlan.skipped, ...left, ms: { build: buildMs, run: run.result.ms.run },
+      ...(stepsUnavailable ? { stepsUnavailable } : {}),
+    };
   }
 
   /** Waits for the pack and a booted clang; returns a finished result when the run can't go on. */
@@ -377,7 +413,7 @@ export class CppRunner {
     return null;
   }
 
-  private build(req: RunRequest, plan: ProgramPlan, hooks: RunHooks, cancelled: Promise<StopReason>): Promise<Built | "timeout" | "pch-timeout" | "stopped"> {
+  private build(req: RunRequest, plan: ProgramPlan, hooks: RunHooks, cancelled: Promise<StopReason>, steps = false): Promise<Built | "timeout" | "pch-timeout" | "stopped"> {
     const id = this.nextId++;
     const compiler = this.compiler;
     return new Promise((resolve) => {
@@ -426,7 +462,8 @@ export class CppRunner {
       void cancelled.then(() => done("stopped"));
       arm();
       const { options } = checkBuildOptions(req.build);
-      this.send({ type: "build", id, root: plan.root, files: plan.mounted, units: plan.units, options });
+      // A normal Run's message is exactly as before: `steps` is only ever added for a run with steps.
+      this.send({ type: "build", id, root: plan.root, files: plan.mounted, units: plan.units, options, ...(steps ? { steps: true as const } : {}) });
     });
   }
 
@@ -449,11 +486,20 @@ export class CppRunner {
     return this.createProgram();
   }
 
-  private execute(req: RunRequest, plan: ProgramPlan, wasm: Uint8Array, hooks: RunHooks): Promise<{ result: RunResult; status: RunStatus; runtime: ToolDiagnostic[] }> {
+  private execute(req: RunRequest, plan: ProgramPlan, wasm: Uint8Array, hooks: RunHooks, steps: BuiltSteps | null): Promise<{ result: RunResult; status: RunStatus; runtime: ToolDiagnostic[] }> {
     const firstWorker = this.takeProgramWorker();
     const folderFiles = req.files
       .filter((f) => isInside(f.path, plan.root) && f.path !== plan.root && !isConflictCopy(f.path))
       .map((f) => ({ path: plan.root === "" ? f.path : f.path.slice(plan.root.length + 1), text: f.text }));
+    // A run with steps: the trace host in the program's worker writes into this buffer, which the
+    // page still has after it terminates the worker (Stop, the time limit, the output limit).
+    // Without cross-origin isolation the worker sends its own buffer back with "done".
+    const stepsBuffer = steps ? createStepsBuffer() : null;
+    let returnedSteps: ArrayBuffer | null = null;
+    const readTrace = () => {
+      const buffer = stepsBuffer ?? returnedSteps;
+      return steps && buffer ? readStepsTrace(buffer, steps.codes, steps.lines) : undefined;
+    };
     return new Promise((resolve) => {
       let reason: StopReason | null = null;
       let shown = 0;
@@ -479,17 +525,22 @@ export class CppRunner {
         clock?.stop();
         program.terminate(); // also ends a program asleep waiting for input
         const runtime: ToolDiagnostic[] = crash ? [{ path: null, line: 1, unit: "utf16", base: 0, severity: "error", message: `The program crashed: ${crash}`, source: "runtime" }] : [];
+        const trace = readTrace();
         resolve({
           status,
           runtime,
-          result: { status, exitCode, diagnostics: [], ms: { run: ms }, ...(message ? { message } : {}), ...(written?.length ? { written } : {}) },
+          result: { status, exitCode, diagnostics: [], ms: { run: ms }, ...(message ? { message } : {}), ...(written?.length ? { written } : {}), ...(trace ? { trace } : {}) },
         });
       };
       const stop = (why: StopReason) => {
         if (reason) return;
         reason = why;
         const ms = started ? performance.now() - runStarted - (clock?.waitedMs ?? 0) : 0;
-        const message = why === "timeout" ? `The program ran for longer than ${Math.round(req.limits.timeoutMs / 1000)} s and was stopped (time spent waiting for input doesn't count).`
+        const seconds = Math.round(req.limits.timeoutMs / 1000);
+        const message = why === "timeout"
+          ? steps
+            ? `The program ran for longer than ${seconds} s with steps on and was stopped (time spent waiting for input doesn't count). A run with steps is slower than Run: try a smaller input. The steps up to there are shown.`
+            : `The program ran for longer than ${seconds} s and was stopped (time spent waiting for input doesn't count).`
           : why === "output-limit" ? `The program printed more than ${req.limits.outputCap.toLocaleString("en")} characters and was stopped.` : undefined;
         // What the program printed just before it was stopped may not be posted yet (see cpp-output-tail.ts).
         if (tail && started) for (const c of readOutputTail(tail)) if (show(c.stream, c.text)) break;
@@ -521,6 +572,7 @@ export class CppRunner {
           return;
         }
         if (data.type !== "done") return;
+        if (steps && !stepsBuffer && data.steps instanceof ArrayBuffer) returnedSteps = data.steps;
         if (data.truncated) return stop("output-limit");
         const written = acceptWritten(plan.root, data.written);
         if (data.crash) return finish("crashed", null, data.ms, crashMessage(data.crash), written, data.crash);
@@ -531,6 +583,7 @@ export class CppRunner {
         type: "run", wasm, stdin: req.stdin, outputCap: req.limits.outputCap * 4, input, tail,
         // argv[0] is the program's name (main.c runs as "main"), then the Arguments field's words.
         args: [splitExtension(nameOf(plan.entry)).stem, ...(req.args ?? [])], files: folderFiles,
+        ...(steps ? { steps: { buffer: stepsBuffer, codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines } } : {}),
       };
       // The program is copied, not transferred, so it can be handed to a replacement worker
       // if the first one fails to start (see START_ATTEMPTS).
@@ -561,6 +614,18 @@ export class CppRunner {
       launch(firstWorker, 1);
     });
   }
+}
+
+/** Lines a step map may name (flowchart/trace.ts reads lines below 2^21). */
+const MAX_STEPS_LINES = 2 ** 21;
+
+/** A build's step map, checked like a trace's codes (run-trace.ts); null when anything is off. */
+export function checkStepsMap(raw: unknown): BuiltSteps | null {
+  const map = raw as Partial<BuiltSteps> | null | undefined;
+  const lines = map?.lines;
+  if (typeof lines !== "number" || !Number.isSafeInteger(lines) || lines < 1 || lines >= MAX_STEPS_LINES) return null;
+  const checked = checkTrace({ codes: map?.codes, calls: new Int32Array(0), events: new Int32Array(0) });
+  return checked ? { codes: checked.codes, lines } : null;
 }
 
 /** The program's units and the user headers they include (not other programs or skipped files). */
