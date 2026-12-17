@@ -2311,6 +2311,32 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     return null;
   }
 
+  // Report a problem... (report-dialog.ts): a lazy chunk, fetched when the command is chosen. The facts
+  // are the closed set in core/report-problem.ts, read at that moment; the file's path is read only to
+  // name its language, and never reaches the dialog.
+  let reportChunk: Promise<typeof import("./report-dialog")> | null = null;
+  function openReport(opener: HTMLElement | null = focused()) {
+    reportChunk ??= import("./report-dialog");
+    reportChunk.then(
+      (m) =>
+        m.openReportProblem({
+          facts: () => ({
+            version: __APP_VERSION__,
+            userAgent: navigator.userAgent,
+            language: detectLanguage(fileOf(editors.activeId)?.path ?? "")?.id ?? null,
+            cppState: runtimes.state("cpp"),
+            pythonState: runtimes.state("python"),
+            pythonNeedsOnline: runtimes.pythonNeedsOnline(),
+          }),
+          returnTo: opener,
+        }),
+      (e: unknown) => {
+        reportChunk = null;
+        notice.show(`Report a problem couldn't open: ${errorText(e)}`);
+      },
+    );
+  }
+
   let paletteChunk: Promise<typeof import("./palette")> | null = null;
   const loadPalette = () => (paletteChunk ??= import("./palette").catch((e: unknown) => {
     paletteChunk = null;
@@ -2383,6 +2409,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       },
       settings: (opener) => openSettings(opener),
       shortcuts: (opener) => shortcuts.open(opener),
+      reportProblem: (opener) => openReport(opener),
       connect: () => sync.connect(),
       syncNow: () => void saveAndSync(),
       syncWithMessage: (opener) => sync.syncWithMessage(opener),

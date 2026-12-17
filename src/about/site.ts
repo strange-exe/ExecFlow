@@ -12,6 +12,14 @@
  */
 export const ORIGIN = "https://execflow.abhinesh.codes";
 
+/**
+ * The project's public repository, and its issues page: where Privacy and Terms send questions
+ * (those two pages are static HTML and spell it out; src/core/report-problem.test.ts checks they
+ * agree with this) and where "Report a problem..." (src/ui/report-dialog.ts) links.
+ */
+export const REPOSITORY_URL = "https://github.com/strange-exe/ExecFlow";
+export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
+
 /** The pages to index, in sitemap order: the path they are served at and the HTML file behind it. */
 export const PAGES = [
   { path: "/", file: "index.html" },
