@@ -1,9 +1,12 @@
 // The worker lays out one chart per reply: the one the page picked, named with its occurrence, since
 // C++ overloads and Python redefinitions share a name (attack pass finding 4). A layout past its
 // budget turns that chart into "too big" instead of drawing lines through boxes.
-import { describe, expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 import { layOutPicked, pickIndex, pickOf } from "./picked";
-import { chartFile, ok } from "./fixtures/harness";
+import { chartFile, ok, withPack } from "./fixtures/harness";
+
+// The tests that read code need the parser files: skipped when they are missing locally, failing in CI.
+const test = withPack ? it : it.skip;
 
 const OVERLOADS = "int f(int x) { return x; }\nint f(int x, int y) { if (x) return y; return x; }\nint main() { return f(1) + f(1, 2); }\n";
 
@@ -50,7 +53,7 @@ describe("picking a chart", () => {
     expect(out).toEqual({ file, picked: 0, layout: null });
   });
 
-  test("an empty file has nothing to pick", () => {
+  it("an empty file has nothing to pick", () => {
     expect(layOutPicked({ charts: [] }, null)).toEqual({ file: { charts: [] }, picked: 0, layout: null });
   });
 });

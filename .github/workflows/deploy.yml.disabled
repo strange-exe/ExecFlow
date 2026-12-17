@@ -1,0 +1,121 @@
+# PREPARED, NOT ENABLED. GitHub only runs workflow files ending in .yml or .yaml, so this file does
+# nothing until it is renamed to deploy.yml. Turning it on is the owner's step-by-step job in
+# docs/RELEASING.md ("Deploying only after CI is green"); do it in this order, or a push to main
+# deploys twice (Cloudflare's own build and this one).
+#
+# What it does: when the CI workflow (ci.yml) finishes on a push to main, and only if every CI job
+# passed, it builds that exact commit and uploads it to Cloudflare Pages as a production deployment
+# with Wrangler (the version pinned in package-lock.json). Cloudflare's Git integration stays
+# connected for preview deployments; only its automatic production deployments are turned off.
+#
+# Sources (checked 2026-12-15):
+# - workflow_run, and that it fires whatever the CI run's conclusion was:
+#   https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
+# - Environment secrets are only given to jobs that name the environment:
+#   https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments
+# - Wrangler deploys to a Git-integrated Pages project, and uploads functions/:
+#   https://developers.cloudflare.com/pages/get-started/direct-upload/
+# - The API token (Account, Cloudflare Pages, Edit) and the account ID:
+#   https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/
+# - CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, WRANGLER_SEND_METRICS:
+#   https://developers.cloudflare.com/workers/wrangler/system-environment-variables/
+# - wrangler pages deploy's flags: https://developers.cloudflare.com/workers/wrangler/commands/pages/
+name: Deploy
+
+on:
+  workflow_run:
+    # The `name:` of ci.yml. This trigger only works once this file is on the default branch.
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# Nothing by default; the job asks for what it needs.
+permissions: {}
+
+# One deploy at a time, never cancelled half-way. A newer waiting run replaces an older waiting one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare Pages
+    # Only a CI run that passed, for a push (never a pull request, whose code may come from a fork),
+    # in this repository.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04 # pinned with ci.yml's jobs
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # The Cloudflare secrets live in this environment only (docs/RELEASING.md step 3), so no other
+    # workflow or job can read them. Restrict the environment to the main branch.
+    environment:
+      name: production
+      url: https://execflow.abhinesh.codes
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      # Deploy only the newest commit on main. CI runs for two quick pushes can finish out of order;
+      # without this, the older one could finish last and replace the newer site.
+      - name: Is this still the tip of main?
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tip="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$tip" = "$SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main is at $tip now, not $SHA: that commit's own CI run deploys it."
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.tip.outputs.deploy == 'true'
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - if: steps.tip.outputs.deploy == 'true'
+        run: npm ci --ignore-scripts
+
+      # The same downloads cache as ci.yml (same path and key), read only: the build's prebuild
+      # checks every file's SHA-256 whether it comes from the cache or the network.
+      - if: steps.tip.outputs.deploy == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules/.cache/
+          key: runtimes-${{ hashFiles('node_modules/pyodide/package.json', 'src/runner/python-packages.ts', 'src/flowchart/pack.ts', 'scripts/fetch-*.mjs') }}
+
+      # Cloudflare Pages' build command today: the prebuild, the type check, vite build into dist/.
+      - name: Build
+        if: steps.tip.outputs.deploy == 'true'
+        run: npm run build
+
+      # Run from the repository root, so Wrangler finds and bundles functions/ (the sign-in relay
+      # and the short-link function). --branch=main must equal the project's production branch for
+      # this to be a production deployment; check it after the first run (docs/RELEASING.md).
+      # The project's variables, secret and KV binding stay in the Cloudflare dashboard: this repo
+      # has no Wrangler config file, and must not get one without reading docs/RELEASING.md.
+      - name: Deploy
+        if: steps.tip.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          WRANGLER_SEND_METRICS: "false"
+        run: >-
+          npx wrangler pages deploy dist
+          --project-name="$PAGES_PROJECT"
+          --branch=main
+          --commit-hash="$SHA"
+          --commit-dirty=false

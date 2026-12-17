@@ -1,0 +1,7 @@
+# Template chooser: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository
+# Blank issues off: reporters see the two forms; the maintainer still sees "Blank issue".
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (privately)
+    url: https://github.com/strange-exe/ExecFlow/security
+    about: Don't open a public issue. On the Security tab choose "Report a vulnerability"; SECURITY.md says what is in scope.

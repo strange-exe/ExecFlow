@@ -1,0 +1,74 @@
+# Dependabot version updates: few pull requests for one maintainer. Every key is from GitHub's
+# Dependabot options reference:
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Every Dependabot pull request runs CI (.github/workflows/ci.yml runs on every pull request), and
+# merging one is a push to main, which deploys. Merge only after CI is green.
+#
+# Cloudflare Pages also builds a preview for every branch push unless its preview branch control
+# excludes them; excluding `dependabot/*` there saves builds (docs/RELEASING.md).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Kolkata
+    # Version-update pull requests open at once (the default is 5). Security updates have their own
+    # fixed limit of 10 and are not counted here.
+    open-pull-requests-limit: 3
+    # A new release waits a week before Dependabot proposes it, so a bad or hijacked publish is
+    # usually caught by others first (Dependabot's own default is 3 days).
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "Dependencies"
+    groups:
+      # Minor and patch updates: one pull request for the tools, one for what ships in the site.
+      # Major updates are left out of the groups, so each comes as its own pull request.
+      dev-tools:
+        patterns: ["*"]
+        dependency-type: development
+        update-types: [minor, patch]
+      site:
+        patterns: ["*"]
+        dependency-type: production
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # Handled by hand: a version bump alone breaks the build or the tests.
+      # - scripts/copy-pyodide.mjs patches one exact string in pyodide.asm.mjs (the memory cap) and
+      #   stops the build if it isn't found once; the runtime folder is named after the version.
+      # - src/editor/data/python-stdlib.json is generated from this exact version
+      #   (scripts/gen-python-completions.mjs, PYODIDE_VERSION) and its test checks the version.
+      # - The licence file licenses/pyodide-<version>-LICENSE.txt, vite.config.ts LICENSE_EXTRAS,
+      #   e2e/legal.spec.ts, README.md and python.html name the version.
+      # - Its numpy and pandas wheels come with it (their versions are listed in README.md).
+      - dependency-name: "pyodide"
+      # src/flowchart/pack.ts pins the SHA-256 of node_modules/web-tree-sitter/web-tree-sitter.wasm
+      # and its RUNTIME_VERSION; scripts/fetch-flowchart-grammars.mjs stops on a mismatch. The
+      # grammars it loads (tree-sitter-c, -cpp, -python, from jsDelivr) are pinned there too and
+      # must be checked against the new runtime by hand.
+      - dependency-name: "web-tree-sitter"
+
+  - package-ecosystem: github-actions
+    # "/" makes Dependabot read .github/workflows/.
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "CI"
+    groups:
+      # Every action in one pull request.
+      actions:
+        patterns: ["*"]
