@@ -76,6 +76,8 @@ export interface SyncHooks {
   share(path: WsPath, opener: HTMLElement | null): void;
   /** The rail's Source control: what pressing the status does (connect, sync now, the conflicts); focus comes back to `opener`. */
   press(opener: HTMLElement): void;
+  /** History (Developer profile, palette): its own chunk, opened for the connected branch; `path`: the open file. */
+  history(path: WsPath | null, opener: HTMLElement | null): void;
 }
 
 /** Before the sync screens load, the status comes from the stored connection alone. */
@@ -139,7 +141,12 @@ export function mountSync(host: SyncHost): SyncHooks {
       const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
       withController((c) => c.openConnect(opener));
     },
-    disconnect: () => withController((c) => c.disconnect()),
+    // Disconnected: History's cache of that repository goes too.
+    disconnect: () =>
+      withController(async (c) => {
+        await c.disconnect();
+        if (!c.connected()) await import("../sync/history-cache").then((m) => m.deleteHistoryDb()).catch(() => {});
+      }),
     async syncNow() {
       // Not loaded and not connected: nothing to sync (Ctrl+S just saved).
       if (!controller && !loading && !remote) return;
@@ -163,5 +170,18 @@ export function mountSync(host: SyncHost): SyncHooks {
     },
     share: (path, opener) => withController((c) => c.share(path, opener)),
     press: (opener) => withController((c) => c.pressStatus(opener)),
+    history: (path, opener) =>
+      withController(async (c) => {
+        const access = c.historyAccess();
+        if (!access) return;
+        let m: typeof import("./history-view");
+        try {
+          m = await import("./history-view");
+        } catch {
+          host.notice.show("History couldn't open. Check the connection, then try again.");
+          return;
+        }
+        m.openHistory({ host, ...access, path, returnTo: opener });
+      }),
   };
 }

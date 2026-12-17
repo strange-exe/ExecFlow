@@ -9,7 +9,7 @@ import { nameOf, parentOf } from "../core/paths";
 import type { EditorView } from "@codemirror/view";
 import type { MenuItem } from "./menu";
 import type { Notice } from "./notice";
-import type { SettingsStore } from "./settings";
+import { developerTools, type SettingsStore } from "./settings";
 import { shortcutKeys } from "./shortcuts";
 
 /** A range of a label to draw as matched (start inclusive, end exclusive). */
@@ -157,6 +157,8 @@ export interface PaletteApi {
     connect(): void;
     syncNow(): void;
     syncWithMessage(opener: HTMLElement): void;
+    /** History (Developer profile, connected): the branch's commits and diffs. */
+    history(opener: HTMLElement): void;
     restartPython(): void;
     clearOutput(): void;
     /** Hides or shows the chart board; puts the output beside or below the code; focus code on or off. */
@@ -334,6 +336,8 @@ export function buildCommands(api: PaletteApi): PaletteCommand[] {
       const on = api.settings.update({ autoSync: !api.settings.get().autoSync }).autoSync;
       api.notice.show(`Automatic sync is ${on ? "on" : "off"}.`, { tone: "info", brief: true });
     }, undefined, "auto");
+    // Developer profile only (settings.ts developerTools): the branch's commits and diffs, read-only.
+    if (developerTools(s)) add("history", "GitHub", "History of this branch...", (o) => api.act.history(o), undefined, "commits log diff compare versions git");
   } else add("connect", "GitHub", "Connect GitHub...", () => api.act.connect(), undefined, "repository sync login");
 
   add("shortcuts", "Help", "Keyboard shortcuts", (o) => api.act.shortcuts(o), k.shortcuts, "keys help");

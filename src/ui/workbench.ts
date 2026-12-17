@@ -32,7 +32,7 @@ import { Runtimes, runtimeOf, type RuntimeKind } from "./run";
 import { dropStash, readStash, textHash, writeStash } from "./recover";
 import { callSiteMarks, diagnosticLine } from "./run-diagnostics";
 import { leftOutWords, mainToOffer, phaseLabel } from "./run-words";
-import { buildOptions, createSettingsStore, runLimits, vimKeysOn } from "./settings";
+import { buildOptions, createSettingsStore, developerTools, runLimits, vimKeysOn } from "./settings";
 import { mountVimKeys } from "./vim-keys";
 import { whatsNew } from "../about/whats-new";
 import { paletteKey } from "./palette-keys";
@@ -2155,6 +2155,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     async signOut() {},
     share() {},
     press() {},
+    history() {},
   };
   // Settings (with the theme picker) is its own chunk, fetched the first time it opens.
   let settingsDialog: Promise<{ open(opener?: HTMLElement): void }> | null = null;
@@ -2395,6 +2396,10 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       connect: () => sync.connect(),
       syncNow: () => void saveAndSync(),
       syncWithMessage: (opener) => sync.syncWithMessage(opener),
+      // History (Developer profile; buildCommands lists it only then, and only when connected).
+      history: (opener) => {
+        if (developerTools(settings.get()) && sync.connected()) sync.history(fileOf(editors.activeId)?.path ?? null, opener);
+      },
       restartPython,
       clearOutput: () => output.clear(),
       toggleChart: () => {
@@ -2483,6 +2488,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       await deleteAllLocalData({ close: [db], onBlocked: () => notice.show("Close ExecFlow's other tabs to finish clearing this computer.", { tone: "warning" }) });
       const { deleteSecretsDb } = await import("../sync/token-store");
       await deleteSecretsDb();
+      // History's cache (Developer profile) is GitHub content too.
+      await import("../sync/history-cache").then((m) => m.deleteHistoryDb());
     } catch (e) {
       root.dataset.state = "ready";
       return notice.show(`Clearing didn't finish: ${errorText(e)}`);
@@ -2525,6 +2532,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       // secrets database again after the clearing tab deleted it. Deleting it here too means
       // whichever tab finishes last leaves nothing behind.
       await import("../sync/token-store").then((m) => m.deleteSecretsDb()).catch(() => {});
+      await import("../sync/history-cache").then((m) => m.deleteHistoryDb()).catch(() => {});
       await tab?.close().catch(() => {});
       manager?.destroy();
       manager = null;

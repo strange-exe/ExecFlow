@@ -1,0 +1,90 @@
+/* History (Developer profile; src/ui/history-view.ts, a chunk of its own). Built from the app's
+   own parts: the code link preview's large dialog (the whole screen on a phone), the Problems
+   list's rule-free rows of buttons, text buttons, field notes, and the editor's read-only panes.
+   No colour of its own: the bands mix the theme's --danger and --success into the code ground,
+   and every changed line also carries a "-" or "+" in the margin (never colour alone). */
+.dialog.history {
+  --history-removed: color-mix(in srgb, var(--danger) 10%, transparent);
+  --history-added: color-mix(in srgb, var(--success) 10%, transparent);
+  width: min(1200px, calc(100vw - 32px));
+  height: min(880px, calc(100dvh - 32px));
+}
+.dialog.history .dialog-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.history-view { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--s2); min-height: 0; }
+.history-view[hidden] { display: none; }
+.history-where, .history-meta { margin: 0; color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); }
+.history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.history-tools:empty { display: none; }
+.history-only { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--target); overflow-wrap: anywhere; }
+.history-tools .btn { min-height: var(--primary-h); max-width: 100%; white-space: normal; text-align: left; }
+.history-note:empty { display: none; }
+.history-problem { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.history-loading { margin: 0; color: var(--text-muted); }
+.history-heading { margin: var(--s2) 0 0; font-size: var(--fs-section); font-weight: var(--w-label); line-height: var(--lh-section); overflow-wrap: anywhere; }
+.history-heading:focus { outline: none; }
+.history-heading:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.history-back { align-self: flex-start; }
+/* The rest of a commit message: plain text, wrapped, never Markdown or links. */
+.history-message {
+  max-height: 30dvh;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  font: var(--fs-2)/var(--lh-2) var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The lists: one button per row, as the Problems list's rows are. */
+.history-list { flex: 0 1 auto; min-height: 0; margin: 0; padding: var(--s1) 0; overflow: auto; list-style: none; border: 1px solid var(--border); border-radius: var(--r-control); }
+.history-list:empty { display: none; }
+.history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--s3);
+  width: 100%;
+  min-height: var(--h-row);
+  padding: var(--s1) var(--s3);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.history-row { cursor: pointer; }
+button.history-row:hover { background: var(--hover); }
+.history-row:focus-visible { outline-offset: -2px; }
+.history-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-facts { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s2); color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); white-space: nowrap; }
+.history-sha { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+.history-files .history-row { grid-template-columns: 7ch minmax(0, 1fr) auto; }
+.history-status { font-weight: var(--w-strong); }
+.history-path { font-family: var(--font-code); overflow-wrap: anywhere; }
+.history-was { color: var(--text-secondary); }
+.history-counts { color: var(--text-secondary); font-size: var(--fs-2); white-space: nowrap; }
+.history-summary { margin: 0; }
+/* The comparison: read-only code panes that scroll inside themselves. */
+.history-diff { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 160px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); }
+.history-diff[data-diff="none"] { flex: 0 0 auto; min-height: 0; gap: var(--s2); padding: var(--s3); border: 0; background: none; }
+.history-diff[data-diff="none"]:empty { display: none; }
+.history-diff .cm-mergeView, .history-diff > .cm-editor { flex: 1 1 auto; min-height: 0; height: 100%; overflow: auto; }
+.history-diff .cm-mergeViewEditors { min-height: 100%; }
+/* In the one-column view a removed line has no line number or margin mark: it is struck through
+   as well as tinted. Side by side, the "-" in the margin says it, and the text stays plain. */
+.history-diff[data-diff="unified"] .cm-deletedChunk .cm-deletedLine { text-decoration-line: line-through; }
+@media (max-width: 899px) {
+  .history-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .history-files .history-row { grid-template-columns: 7ch minmax(0, 1fr); }
+  .history-files .history-counts { grid-column: 2; }
+  .history-row-title { white-space: normal; overflow-wrap: anywhere; }
+  .history-facts { white-space: normal; }
+}
+/* A phone: the whole screen, as a code link's preview is. */
+@media (max-width: 599px) {
+  .dialog.history { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  .dialog.history .dialog-head { padding-left: var(--s3); }
+  .dialog.history .dialog-body { padding: 0 var(--s3) var(--s3); }
+}
