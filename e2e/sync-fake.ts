@@ -32,8 +32,8 @@ export interface SeenRequest {
  */
 export const CAN_ROUTE_304 = (engine: string) => engine !== "webkit";
 
-export async function routeGitHub(page: Page, options: FakeGitHubOptions = {}) {
-  const fake = createFakeGitHub(options);
+/** `fake`: the repository an earlier page used (the next visit, in a new tab, sees the same one). */
+export async function routeGitHub(page: Page, options: FakeGitHubOptions = {}, fake = createFakeGitHub(options)) {
   const seen: SeenRequest[] = [];
   const preflights: string[] = [];
   const full304 = !CAN_ROUTE_304(test.info().project.name);

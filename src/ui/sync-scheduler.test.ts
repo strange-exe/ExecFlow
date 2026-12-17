@@ -200,3 +200,81 @@ describe("sync scheduler", () => {
     expect(t.runs).toEqual(["key"]);
   });
 });
+
+describe("leaving the page", () => {
+  it("syncs at once, though the page is already hidden, instead of waiting for the 60 s timer", async () => {
+    const t = harness();
+    t.scheduler.localChange();
+    t.state.visible = false;
+    expect(t.scheduler.leaving()).toBe(true);
+    await t.flush();
+    expect(t.runs).toEqual(["leave"]);
+    // The leave sync carried the edit: the edit timer is gone, so nothing runs a minute later.
+    expect(t.pending()).toBe(0);
+    await t.advance(2 * AUTO_SYNC_MS);
+    expect(t.runs).toEqual(["leave"]);
+  });
+
+  it("starts nothing when automatic sync is off, paused, offline, stopped, already syncing, or a retry is planned", async () => {
+    const off = harness();
+    off.state.auto = false;
+    expect(off.scheduler.leaving()).toBe(false);
+
+    const offline = harness();
+    offline.state.online = false;
+    expect(offline.scheduler.leaving()).toBe(false);
+
+    const paused = harness([{ kind: "stop" }]);
+    await paused.scheduler.request("startup");
+    expect(paused.scheduler.leaving()).toBe(false);
+
+    // GitHub asked to wait (or failed): the planned retry keeps its time, also on the way out.
+    const retry = harness([{ kind: "retry", retryAfterMs: 5000 }]);
+    await retry.scheduler.request("key");
+    expect(retry.scheduler.leaving()).toBe(false);
+
+    let release!: () => void;
+    const held = new Promise<RunOutcome>((resolve) => (release = () => resolve({ kind: "ok" })));
+    const busy = harness([() => held]);
+    void busy.scheduler.request("key");
+    await busy.flush();
+    expect(busy.scheduler.leaving()).toBe(false);
+    release();
+    await busy.scheduler.idle();
+
+    const stopped = harness();
+    stopped.scheduler.stop();
+    expect(stopped.scheduler.leaving()).toBe(false);
+
+    for (const t of [off, offline, paused, retry, busy, stopped]) await t.flush();
+    expect([off.runs, offline.runs, paused.runs, retry.runs, busy.runs, stopped.runs]).toEqual([[], [], ["startup"], ["key"], ["key"], []]);
+  });
+
+  it("keeps the hidden-page rule for everything timed: a failed leave sync retries only once the page is back", async () => {
+    const t = harness([{ kind: "retry", retryAfterMs: 2000 }]);
+    t.state.visible = false;
+    t.scheduler.localChange();
+    expect(t.scheduler.leaving()).toBe(true);
+    await t.flush();
+    expect(t.runs).toEqual(["leave"]);
+    await t.advance(10 * AUTO_SYNC_MS);
+    expect(t.runs).toEqual(["leave"]);
+    t.state.visible = true;
+    t.scheduler.wake();
+    await t.flush();
+    expect(t.runs).toEqual(["leave", "retry"]);
+  });
+
+  it("a follow-up after a leave sync waits for the page too", async () => {
+    const t = harness([{ kind: "ok", again: true }]);
+    t.state.visible = false;
+    t.scheduler.leaving();
+    await t.flush();
+    await t.advance(10 * FOLLOW_UP_MS);
+    expect(t.runs).toEqual(["leave"]);
+    t.state.visible = true;
+    t.scheduler.wake();
+    await t.flush();
+    expect(t.runs).toEqual(["leave", "follow-up"]);
+  });
+});
