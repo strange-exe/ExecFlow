@@ -8,7 +8,17 @@ export const CXX_STANDARDS = ["c++11", "c++14", "c++17", "c++20", "c++23"] as co
 const CXX_RENAMED: Record<string, (typeof CXX_STANDARDS)[number]> = { "c++2a": "c++20" };
 export const OPT_LEVELS = ["0", "1", "2"] as const;
 
+/**
+ * Who the app is set up for (the owner, 2026-12-15: first-year students and senior students or early
+ * developers, equally). Learner is how ExecFlow has always been and is the default; Developer also
+ * shows developer-only options. Ask developerTools(), never compare the value yourself.
+ */
+export const PROFILES = ["learner", "developer"] as const;
+export type Profile = (typeof PROFILES)[number];
+
 export interface Settings {
+  /** Learner (default) or Developer: see PROFILES and developerTools(). */
+  profile: Profile;
   /** Code font size in px, 12 to 20. */
   codeSize: number;
   lineWrapping: boolean;
@@ -27,9 +37,20 @@ export interface Settings {
   wextra: boolean;
   /** Sync 60 s after the last edit while something is unsynced (used by the GitHub sync screens). */
   autoSync: boolean;
+  /**
+   * Vim keys in the editor (Developer only: vimKeysOn() says whether they are in use). The choice
+   * is kept under Learner, where its switch is hidden and the keys are off.
+   */
+  vimMode: boolean;
 }
 
-export const DEFAULT_SETTINGS: Readonly<Settings> = {
+/** Every setting but the profile: the ones a profile gives defaults for and the person may set. */
+export type Preferences = Omit<Settings, "profile">;
+type PreferenceKey = keyof Preferences;
+/** Each profile's defaults. A test may pass its own table to createSettingsStore. */
+export type ProfileDefaults = Readonly<Record<Profile, Readonly<Preferences>>>;
+
+const LEARNER_DEFAULTS: Readonly<Preferences> = {
   // 15 px (the default since Deep Field, kept with JetBrains Mono in the Signal round and with Geist
   // Mono in Workbench: the approved previews were drawn at 15). A saved size stays as saved.
   codeSize: 15,
@@ -45,7 +66,33 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   wall: true,
   wextra: false,
   autoSync: true,
+  vimMode: false,
 };
+
+/**
+ * Developer starts from the same defaults as Learner: the profile only shows developer-only
+ * controls (the owner's brief, 2026-12-15: no other behaviour differs). A default that should
+ * differ goes here, and it then reaches only the settings the person never set (the store's `own`).
+ */
+export const PROFILE_DEFAULTS: ProfileDefaults = { learner: LEARNER_DEFAULTS, developer: LEARNER_DEFAULTS };
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = { profile: "learner", ...LEARNER_DEFAULTS };
+
+/**
+ * The one gate for developer tooling: true under the Developer profile only. Every developer-only
+ * control or feature asks this, so a learner never sees or loads one.
+ */
+export function developerTools(s: Pick<Settings, "profile">): boolean {
+  return s.profile === "developer";
+}
+
+/** The Vim keys are in use: chosen, and developer tooling shown. */
+export function vimKeysOn(s: Pick<Settings, "profile" | "vimMode">): boolean {
+  return developerTools(s) && s.vimMode;
+}
+
+const PREFERENCE_KEYS = Object.keys(LEARNER_DEFAULTS) as PreferenceKey[];
+const isPreferenceKey = (key: unknown): key is PreferenceKey => typeof key === "string" && (PREFERENCE_KEYS as string[]).includes(key);
 
 export const LIMITS = {
   codeSize: [12, 20],
@@ -65,11 +112,16 @@ const oneOf = <T extends string>(list: readonly T[], value: unknown, fallback: T
 
 const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
 
-/** A complete, valid Settings object from anything (stored JSON, a form). */
-export function cleanSettings(input: unknown): Settings {
+/**
+ * A complete, valid Settings object from anything (stored JSON, a form). An unknown profile is
+ * Learner; a missing or odd value is that profile's default.
+ */
+export function cleanSettings(input: unknown, defaults: ProfileDefaults = PROFILE_DEFAULTS): Settings {
   const d = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  const s = DEFAULT_SETTINGS;
+  const profile = oneOf(PROFILES, d.profile, "learner");
+  const s = defaults[profile];
   return {
+    profile,
     codeSize: clampInt(d.codeSize, LIMITS.codeSize, s.codeSize),
     lineWrapping: bool(d.lineWrapping, s.lineWrapping),
     suggestOnTyping: bool(d.suggestOnTyping, s.suggestOnTyping),
@@ -82,6 +134,7 @@ export function cleanSettings(input: unknown): Settings {
     wall: bool(d.wall, s.wall),
     wextra: bool(d.wextra, s.wextra),
     autoSync: bool(d.autoSync, s.autoSync),
+    vimMode: bool(d.vimMode, s.vimMode),
   };
 }
 
@@ -106,25 +159,54 @@ export interface SettingsStore {
   onChange(listener: Listener): () => void;
 }
 
-export function createSettingsStore(storage: Pick<Storage, "getItem" | "setItem"> | null = safeLocalStorage()): SettingsStore {
+/**
+ * The stored entry is the flat object 0.37.0 wrote (every value, so an older build still reads it)
+ * plus `profile` and `own`: the settings the person set themselves. Those keep their value whatever
+ * the profile; every other setting is the profile's default, so a switch of profile never overwrites
+ * a choice. An entry saved before profiles has no `own`: its values that differ from the defaults
+ * of the time (Learner's) are the person's; one equal to a default can't be told from untouched, so
+ * it follows the profile (today the two profiles' defaults are the same, so nothing changes).
+ */
+export function createSettingsStore(
+  storage: Pick<Storage, "getItem" | "setItem"> | null = safeLocalStorage(),
+  defaults: ProfileDefaults = PROFILE_DEFAULTS,
+): SettingsStore {
+  let own = new Set<PreferenceKey>();
   let current = read();
   const listeners = new Set<Listener>();
 
+  /** The profile's defaults under the person's own settings, cleaned. */
+  function resolve(from: Record<string, unknown>): Settings {
+    const profile = oneOf(PROFILES, from.profile, "learner");
+    const chosen = Object.fromEntries([...own].map((k) => [k, from[k]]));
+    return cleanSettings({ ...defaults[profile], ...chosen, profile }, defaults);
+  }
+
   function read(): Settings {
+    let raw: Record<string, unknown> = {};
     try {
-      return cleanSettings(JSON.parse(storage?.getItem(SETTINGS_KEY) ?? "{}"));
+      const parsed: unknown = JSON.parse(storage?.getItem(SETTINGS_KEY) ?? "{}");
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      // unreadable: the defaults, nothing of the person's
     }
+    if (Array.isArray(raw.own)) {
+      own = new Set(raw.own.filter(isPreferenceKey));
+    } else {
+      const saved = cleanSettings({ ...raw, profile: "learner" }, defaults);
+      own = new Set(PREFERENCE_KEYS.filter((k) => k in raw && saved[k] !== defaults.learner[k]));
+    }
+    return resolve(raw);
   }
 
   return {
     get: () => ({ ...current }),
     update(patch) {
       const previous = current;
-      current = cleanSettings({ ...current, ...patch });
+      for (const key of Object.keys(patch)) if (isPreferenceKey(key)) own.add(key);
+      current = resolve({ ...current, ...patch });
       try {
-        storage?.setItem(SETTINGS_KEY, JSON.stringify(current));
+        storage?.setItem(SETTINGS_KEY, JSON.stringify({ ...current, own: PREFERENCE_KEYS.filter((k) => own.has(k)) }));
       } catch {
         // storage blocked: the change lasts for this visit
       }

@@ -1434,6 +1434,8 @@ a.status-btn { text-decoration: none; }
 .setting-control input[type="number"] { width: calc(8ch + var(--s6)); }
 .settings-section > .field-note + .row-actions { margin-top: var(--s3); }
 .settings-section > .row-actions + .setting { margin-top: var(--s3); border-top: 1px solid var(--border); }
+/* The profile: First connect's bordered list of choices (sync-dialogs.css), right under its heading. */
+.settings-section > .choice-list { margin-top: 0; }
 /* The code font size: - value +, one control; the field typable, its own spin buttons hidden. */
 .stepper { display: inline-flex; align-items: center; gap: 0; border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .stepper input[type="number"] { width: 6ch; min-height: var(--field-h); padding: 0; border: 0; border-radius: 0; background: transparent; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
