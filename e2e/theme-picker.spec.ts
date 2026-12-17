@@ -122,13 +122,16 @@ test("keyboard: focus starts on the chosen theme, arrows choose the next variant
   // Tab goes past the other 54 radios to the next control.
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.name ?? "")).not.toBe("theme");
-  // The filter and the search field come before the group, and before them Settings' scrolling body
-  // (a region the keyboard can scroll, dialogs.ts watchScroll).
+  // The filter and the search field come before the group, then the profile above Appearance
+  // (its chosen radio, 2026-12-15), and before them Settings' scrolling body (a region the keyboard
+  // can scroll, dialogs.ts watchScroll).
   await chosen.focus();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("radio", { name: "All", exact: true })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("searchbox", { name: "Search themes" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("radio", { name: "Learner" })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.locator(".dialog-body")).toBeFocused();
 });

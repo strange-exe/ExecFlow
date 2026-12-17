@@ -931,7 +931,9 @@ for (const viewport of [DESKTOP, { width: 1366, height: 768 }]) {
     await expect(dialog).toBeVisible();
     // Since the owner's "Inside Settings" (2026-10-30) Appearance is the theme picker itself: its
     // one radio group is named "Colour theme", the chosen theme has the focus, and every theme is there.
-    await expect(dialog.locator("h3").first()).toHaveText("Appearance");
+    // The profile (Learner or Developer, 2026-12-15) heads the pane, then Appearance.
+    await expect(dialog.locator("h3").nth(0)).toHaveText("Profile");
+    await expect(dialog.locator("h3").nth(1)).toHaveText("Appearance");
     const themes = dialog.getByRole("radiogroup", { name: "Colour theme" });
     await expect(themes.locator('input[name=theme][value="electric-blue"]')).toBeFocused();
     for (const id of ["slate-dark", "tokyo-night", "nord"]) await expect(themes.locator(`input[name=theme][value="${id}"]`)).toBeAttached();
