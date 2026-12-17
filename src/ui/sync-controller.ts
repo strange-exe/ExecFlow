@@ -44,6 +44,7 @@ import { syncIcon } from "./sync-icons";
 import { openMessageDialog } from "./sync-message";
 import { summarizeReport, type ReportNotice } from "./sync-report";
 import { unsavedProblem } from "./sync-saves";
+import { createLeaveGuard, syncOnLeave, warnOnLeave, type LeaveState } from "./sync-leave";
 import { isManual, MAX_FAILURES, SyncScheduler, type RunOutcome, type RunReason } from "./sync-scheduler";
 import { describeStatus, renderStatus, type SyncPhase } from "./sync-status";
 import "../styles/sync-dialogs.css";
@@ -228,12 +229,25 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     render();
   }
 
+  // ---------------------------------------------------------------- leaving the page (sync-leave.ts)
+  /** What the status shows, for the sync on leaving and the leave prompt. */
+  const leaveState = (): LeaveState => ({ connected: remote !== null, writer: host.tab.canWrite(), unsynced, phase: shownPhase(), autoSync: host.settings.get().autoSync });
+  // Not after "Sign out and clear this computer": the student chose to leave nothing here.
+  const leaveGuard = createLeaveGuard(window, () => !signedOut && warnOnLeave(leaveState()));
+
+  function leaving() {
+    if (client && syncOnLeave(leaveState())) scheduler.leaving();
+  }
+
   function render() {
     const shown = shownPhase();
     const view = describeStatus({ phase: shown, unsynced, lastSyncAt: remote?.lastSyncAt ?? null, error, retryAt: scheduler.retryAt, now: Date.now(), auth: authKind(), conflicts: conflicts.size });
     renderStatus(button, view, syncIcon);
     button.dataset.syncs = String(syncs);
     button.dataset.unsynced = String(unsynced);
+    // Drawn with the status, from the same state: the leave prompt is there exactly while it says so.
+    leaveGuard.update();
+    button.dataset.leaveWarning = leaveGuard.active ? "on" : "off";
     tick(shown === "waiting" ? 1000 : shown === "offline" ? 2000 : remote ? 30_000 : 0);
   }
 
@@ -295,7 +309,7 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
       render();
       return { kind: "offline" };
     }
-    if (reason === "edit") {
+    if (reason === "edit" || reason === "leave") {
       await refreshCounts();
       if (unsynced === 0) return { kind: "idle" };
     }
@@ -1009,9 +1023,13 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
       render();
     }
   });
+  // Hidden is the last state a page can count on seeing (a closed tab, a switched app); pagehide
+  // also covers a reload or a link followed while in view. Whichever comes first starts the sync.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") scheduler.wake();
+    else leaving();
   });
+  addEventListener("pagehide", leaving);
   // Another tab synced or edited: its record (last sync, last error) is the one to show here.
   host.tab.onStale(() => {
     void host.store.getWorkspace(host.ws).then((rec) => {
@@ -1024,6 +1042,8 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
   });
   host.settings.onChange((now, before) => {
     if (now.autoSync && !before.autoSync) scheduler.localChange();
+    // Automatic sync decides the leave prompt too.
+    if (now.autoSync !== before.autoSync) render();
   });
   // Every edit this tab commits counts, not only saves: new, renamed, deleted and imported files too.
   const LOCAL_EDITS: ReadonlySet<string> = new Set(["save", "create", "rename", "delete", "import"]);
@@ -1128,7 +1148,7 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     async signOut() {
       // For good: signOut only runs as this computer is cleared, and the tab then reloads or ends.
       signedOut = true;
-      scheduler.stop();
+      scheduler.stop(); // its onChange redraws the status, which drops the leave prompt
       // A sync in flight can take a while to give up; clearing this computer doesn't wait for long.
       await Promise.race([scheduler.idle(), new Promise((resolve) => setTimeout(resolve, 5000))]);
       clearPending();

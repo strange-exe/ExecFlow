@@ -262,8 +262,14 @@ with the name, Contents and a 90-day expiry filled in; you pick the repository t
   shared computers. Disconnect, or "Sign out and clear this computer" in Settings, removes it.
 - A sync downloads what changed on GitHub and uploads what changed here as one commit. Ctrl+S and
   the sync status sync at once; with "Sync automatically" (Settings, on by default) a sync also runs
-  a minute after the last change while the tab is in front. Only the tab that edits the workspace
-  syncs.
+  a minute after the last change while the tab is in front, and at once when you switch away from
+  the tab, close it or leave the page with changes GitHub doesn't have yet (the browser may end that
+  sync early; nothing is lost, and the next visit finishes it). Only the tab that edits the
+  workspace syncs.
+- If a sync couldn't finish (it failed, is waiting to retry, the device is offline, or a token or a
+  choice is needed), or "Sync automatically" is off, closing or reloading the editing tab with
+  changes not on GitHub shows the browser's "Leave site?" prompt. It never shows for a workspace
+  that isn't connected or in a read-only tab.
 - Each commit is named after the files it changes, for example `Add lab3/q2.c, update main.py
   and 2 more` (at most 72 characters), with `Added:`, `Changed:` and `Deleted:` lists below (one
   file per line, up to 20 per list, then `and N more`) and a `From: <browser> (ExecFlow)` line

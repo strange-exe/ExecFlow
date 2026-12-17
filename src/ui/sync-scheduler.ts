@@ -1,7 +1,8 @@
 // When to sync. Pure timing logic (the clock, visibility and the network are injected), so it is
 // unit-tested without a browser:
 // - A saved edit starts (or restarts) a 60 s timer; when it fires the page must be visible and
-//   online, otherwise the sync waits until it is (wake()).
+//   online, otherwise the sync waits until it is (wake()). The one exception is leaving(): the
+//   page is being hidden or left, so a sync starts at once, from that event.
 // - Ctrl+S, the Sync button and Connect sync at once. At most one sync runs at a time: a request
 //   made during a sync runs once more right after it (several requests become one).
 // - A failure worth retrying (rate limit, server, network) waits retryAfterMs, then twice as long,
@@ -21,6 +22,7 @@ export type RunReason =
   | "message" // "Sync now with a message" (the subject is the controller's, used by the next run)
   | "connect" // right after connecting
   | "edit" // 60 s after the last saved edit
+  | "leave" // the page was hidden or left with changes GitHub doesn't have (leaving())
   | "startup"
   | "online"
   | "retry"
@@ -96,6 +98,25 @@ export class SyncScheduler {
     this.retryAt = null;
     this.waiting = null;
     return this.start(reason);
+  }
+
+  /**
+   * The page is being hidden or left with changes GitHub doesn't have: sync now rather than at the
+   * 60 s timer, which runs only once the page is visible again (possibly never: a lab computer's
+   * tab is closed, and the student goes on elsewhere). That waiting rule still holds for everything
+   * timed (edits, retries, follow-ups): this one sync starts from the event itself, while the page
+   * can still run, never from a timer firing in a hidden, throttled or frozen page. It may be cut
+   * off as the page goes away; a cut-off sync changes nothing here (src/sync/engine.ts step 7) and
+   * the next visit's startup sync completes it (src/sync/interrupted.test.ts).
+   * Not when automatic sync is off or paused, offline, a sync is running, or a retry is planned
+   * (GitHub asked to wait). Returns whether a sync started.
+   */
+  leaving(): boolean {
+    if (this.stopped || this.paused || this.running || this.retryAt !== null || !this.deps.autoSync() || !this.deps.online()) return false;
+    this.clearTimer();
+    this.waiting = null;
+    void this.start("leave");
+    return true;
   }
 
   /** The page became visible, or the network came back: run a sync that was held back. */
