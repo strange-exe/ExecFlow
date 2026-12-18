@@ -152,6 +152,26 @@ Other commands:
 | `npm run e2e` | End-to-end tests against the production build, in Chromium, Firefox and WebKit; the typing-speed test runs last, alone |
 | `npm run e2e:speed` | Only the typing-speed test (`e2e/speed.spec.ts`, `--project=speed --no-deps`), which `npm run e2e` skips when an earlier test failed. Naming the spec file or the speed project without `--no-deps` runs every engine's tests first |
 | `node scripts/contrast-check.mjs` | WCAG contrast of every colour pair the UI draws, for every theme |
+| `npm run themes:find` | A maintainer report of colour-theme candidates (see "Finding new themes"); it adds nothing |
+
+## Finding new themes
+
+`npm run themes:find` (`scripts/find-themes.mjs`) asks the [Open VSX Registry](https://open-vsx.org/)'s
+public search API for the most downloaded and best rated themes, then asks the GitHub REST API for
+each new candidate's repository (SPDX licence, stars, last push, archived), and writes a Markdown and
+a JSON report to `.claude/find-themes/` (Git ignores it; `--out <dir>` picks another place outside
+the tracked files). It marks each candidate "permissive licence: can be considered" (MIT, Apache-2.0,
+BSD, ISC, CC0, Unlicense), "licence unclear or missing: skip" (no licence is all rights reserved) or
+"copyleft/proprietary: skip", and says which ones ExecFlow already has.
+
+It only suggests. A person reads the licence in the repository's own LICENSE file, copies the palette
+from the theme's own published source, and adds each theme by hand, as the table under "Third-party
+software" records. The script adds no theme, is not part of the build, and never runs in CI or in
+the browser: nothing is fetched when students use the site. It makes at most 40 requests a run
+(`--budget`), unauthenticated unless `GITHUB_TOKEN` is set in the environment (never printed or
+written), and stops with a message, without retrying, on a 403 or 429. `--offline <fixture.json>`
+reads a saved answer instead of the network (the unit tests use it). The Visual Studio Marketplace
+is not queried: its terms limit its offerings to Microsoft's own products and it documents no query API.
 
 ## Continuous integration
 
