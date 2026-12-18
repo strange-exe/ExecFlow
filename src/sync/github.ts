@@ -49,7 +49,10 @@ export type GitHubOp =
   | "getUser"
   | "listInstallations"
   | "listRepos"
-  | "createGist";
+  | "createGist"
+  // History (src/sync/history-api.ts): read-only, never part of a sync.
+  | "listCommits"
+  | "getCommitFiles";
 
 const OP_LABEL: Record<GitHubOp, string> = {
   createGist: "Creating the gist",
@@ -67,6 +70,8 @@ const OP_LABEL: Record<GitHubOp, string> = {
   createCommit: "Creating the commit",
   updateRef: "Moving the branch",
   putFile: "Adding the first file",
+  listCommits: "Reading the commit list",
+  getCommitFiles: "Reading what a commit changed",
 };
 
 export class GitHubError extends Error {
@@ -203,6 +208,33 @@ export interface GitHubClient {
    * (It isn't passed to fetch: once the request is on its way, the gist may exist either way.)
    */
   createGist(body: GistBody, signal?: AbortSignal): Promise<{ id: string; htmlUrl: string }>;
+  /**
+   * History's one way in (src/sync/history-api.ts builds `path` and reads the answer): a GET of
+   * /commits or /commits/{sha} under this repository, with the same token, headers, timeout and
+   * error rules as every other request; never queued with the writes. Anything else is refused
+   * before it is sent. `etag`: a conditional read (304 comes back as "unchanged"). `next`: the
+   * Link header names a rel="next" page; its URL is never followed (the caller asks for page + 1).
+   */
+  readCommits(op: "listCommits" | "getCommitFiles", path: string, etag?: string | null): Promise<CommitsAnswer>;
+}
+
+/** What readCommits gives back. */
+export type CommitsAnswer = { state: "ok"; data: unknown; etag: string | null; next: boolean } | { state: "unchanged" };
+
+/** The only paths readCommits sends: /commits or /commits/{sha}, and a query URLSearchParams wrote. */
+const COMMITS_PATH = /^\/commits(\/[0-9a-f]{40})?(\?[A-Za-z0-9%=&+*._-]*)?$/;
+
+/** True when a Link header lists a rel="next" page (RFC 8288; GitHub's pagination docs). */
+export function hasNextLink(link: string | null): boolean {
+  if (!link) return false;
+  return link.split(",").some((part) =>
+    part.split(";").slice(1).some((param) => {
+      const p = param.trim();
+      const eq = p.indexOf("=");
+      if (eq < 0 || p.slice(0, eq).trim().toLowerCase() !== "rel") return false;
+      return p.slice(eq + 1).trim().replace(/^"|"$/g, "").split(" ").includes("next");
+    }),
+  );
 }
 
 /** The body of POST /gists (https://docs.github.com/en/rest/gists/gists#create-a-gist). */
@@ -604,6 +636,13 @@ export function createClient(options: ClientOptions): GitHubClient {
         if (typeof id !== "string" || id === "" || typeof htmlUrl !== "string") throw unexpected("createGist", answer.status);
         return { id, htmlUrl };
       });
+    },
+
+    async readCommits(op, path, etag) {
+      if ((op !== "listCommits" && op !== "getCommitFiles") || !COMMITS_PATH.test(path)) throw new TypeError("GitHub client: History may only read /commits");
+      const answer = await request(op, "GET", path, { etag });
+      if (answer.status === 304) return { state: "unchanged" };
+      return { state: "ok", data: answer.data, etag: answer.headers.get("etag"), next: hasNextLink(answer.headers.get("link")) };
     },
   };
 }

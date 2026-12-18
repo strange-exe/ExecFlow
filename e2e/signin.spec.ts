@@ -397,7 +397,8 @@ test.describe("signing out", () => {
     expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
     // The page keeps no way back in but Reload, which opens the cleared (empty) workspace.
     await expect(page.locator("#app button")).toHaveCount(1);
-    expect(await page.evaluate(() => (window as unknown as { deleted: string[] }).deleted)).toEqual(["codeeditor-secrets"]);
+    // History's cache (Developer profile) is deleted the same way, for the same reason.
+    expect(await page.evaluate(() => (window as unknown as { deleted: string[] }).deleted)).toEqual(["codeeditor-secrets", "codeeditor-history"]);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     // Nor do the app's own keys: the palette (Ctrl+P, F1) would list the last student's files.
     // (F1 and Ctrl+Shift+P take the same path as Ctrl+P.) Typed into the palette if it opened.

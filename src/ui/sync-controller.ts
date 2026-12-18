@@ -70,6 +70,11 @@ export interface SyncController {
   finishSignIn(callback: AuthCallback): Promise<void>;
   /** "Share link..." for `path` (src/ui/share-dialog.ts, its own lazy chunk). */
   share(path: WsPath, returnFocus: HTMLElement | null): Promise<void>;
+  /**
+   * History (Developer profile, src/sync/history.ts): the connection and this tab's client, for
+   * reads only (null when not connected). Nothing here changes what a sync does.
+   */
+  historyAccess(): { client: GitHubClient | null; remote: RemoteMeta; auth: AuthKind } | null;
 }
 
 /**
@@ -1159,5 +1164,6 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     },
     finishSignIn,
     share,
+    historyAccess: () => (remote ? { client, remote: { ...remote }, auth: authKind() } : null),
   };
 }

@@ -179,6 +179,27 @@ describe("the commands", () => {
     }
   });
 
+  it("offers History only to the Developer profile with a repository connected; a Learner's list is unchanged", () => {
+    const developer = (connected: boolean, history = vi.fn()) => {
+      const a = api({ connected: () => connected, act: { history } });
+      a.settings.update({ profile: "developer" });
+      return a;
+    };
+    // Learner, connected or not: exactly the commands it had before History existed.
+    const learnerConnected = ids(buildCommands(api({ connected: () => true })));
+    expect(learnerConnected).not.toContain("history");
+    expect(ids(buildCommands(api()))).not.toContain("history");
+    expect(ids(buildCommands(developer(false)))).not.toContain("history");
+    const history = vi.fn();
+    const list = buildCommands(developer(true, history));
+    const command = list.find((c) => c.id === "history")!;
+    expect(command).toMatchObject({ label: "History of this branch...", group: "GitHub" });
+    // Developer adds History and nothing else.
+    expect(ids(list).filter((id) => !learnerConnected.includes(id))).toEqual(["history"]);
+    command.run(OPENER);
+    expect(history).toHaveBeenCalledWith(OPENER);
+  });
+
   it("offers Connect or Sync now by the connection, and the settings toggles name what they will do", () => {
     expect(ids(buildCommands(api()))).toContain("connect");
     expect(ids(buildCommands(api({ connected: () => true })))).toEqual(expect.arrayContaining(["sync", "sync-message", "auto-sync"]));

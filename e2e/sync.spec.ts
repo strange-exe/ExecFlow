@@ -446,8 +446,12 @@ test("the sync screens load only when needed: not on a first visit, but with the
   expect((await chunks.settled()).filter((c) => c.sync)).toEqual([]);
   await page.locator('[data-empty="workspace"]').getByRole("button", { name: "Connect GitHub" }).click();
   await expect(page.locator("#connect-dialog")).toBeVisible();
+  // The GitHub client is shared with History's lazy chunk (Developer profile), so the bundler keeps
+  // it in a chunk of its own: the sync code can arrive as two chunks, and the budget is their sum.
   const sync = (await chunks.settled()).filter((c) => c.sync);
-  expect(sync).toHaveLength(1);
-  test.info().annotations.push({ type: "sync chunk gzip", description: `${sync[0].path} ${sync[0].gzip} bytes` });
-  expect(sync[0].gzip).toBeLessThan(40 * 1024);
+  expect(sync.length).toBeGreaterThanOrEqual(1);
+  expect(sync.length).toBeLessThanOrEqual(2);
+  const gzip = sync.reduce((sum, c) => sum + c.gzip, 0);
+  test.info().annotations.push({ type: "sync chunks gzip", description: `${sync.map((c) => `${c.path} ${c.gzip}`).join(", ")}: ${gzip} bytes` });
+  expect(gzip).toBeLessThan(40 * 1024);
 });

@@ -315,6 +315,28 @@ with the name, Contents and a 90-day expiry filled in; you pick the repository t
 - Offline, changes stay here and sync once the connection is back. When GitHub limits requests,
   ExecFlow waits as long as GitHub says, then twice as long, and stops after 3 tries.
 
+### History (Developer profile)
+
+With Settings > Profile > Developer and a repository connected, "History of this branch..." in the
+command palette (F1) lists the connected branch's commits, newest first, 100 at a time ("Load
+more"), with title, author name and date; "Only commits that changed" narrows it to the open file. Open a
+commit to see the files it changed, and a file to compare its versions before and after the commit
+(side by side on a wide screen, one column on a narrow one; removed lines are marked `-`, or struck
+through in one column, and added lines `+`). "Compare (file) with the last synced version" compares the open file with the version the last
+sync left. History only reads: it never commits, restores or moves a branch, and it needs no new
+permission (Contents read is part of Read and write).
+
+- The comparison is worked out in the browser from the two versions; binary files, files over the
+  editor's size limit and files with hidden text-direction characters aren't compared, and ExecFlow
+  says why. Other hidden characters are shown as marks.
+- Commits and file versions are kept on this computer in their own IndexedDB database (up to 20 MB
+  of file versions, oldest dropped first), so what you have seen opens offline; anything else says
+  it needs a connection. Disconnect and "Sign out and clear this computer" delete it.
+- Opening History costs one request to `https://api.github.com` (an unchanged list answers 304,
+  which doesn't count against GitHub's limit); "Load more" and opening a commit cost one each; a
+  file comparison costs at most five the first time (two file lists, the parent commit, two
+  versions) and none after. Learners never see it.
+
 ### Sharing a file
 
 Share link... asks how to share, then copies the link. Nothing is shared until you choose.
@@ -535,6 +557,7 @@ ExecFlow bundles or downloads the following. Their licences apply to their parts
 |---|---|---|
 | [CodeMirror 6](https://codemirror.net/) and [Lezer](https://lezer.codemirror.net/) (`@codemirror/*`, `@lezer/*`), with `style-mod`, `w3c-keyname`, `crelt`, `@marijn/find-cluster-break` | MIT | The editor |
 | [codemirror-vim](https://github.com/replit/codemirror-vim) 6.4.0 (`@replit/codemirror-vim`, with `@replit/codemirror-vim-core` 0.1.0) | MIT | Vim keys (Developer profile, off by default; loaded only when on) |
+| [@codemirror/merge](https://github.com/codemirror/merge) 6.13.0 | MIT | History's comparison (Developer profile; loaded only when History opens) |
 | [idb](https://github.com/jakearchibald/idb) | ISC | IndexedDB access |
 | [Pyodide](https://github.com/pyodide/pyodide) 314.0.7 (includes CPython, PSF licence) | MPL-2.0 | Python |
 | numpy 2.4.6 | BSD-3-Clause (with 0BSD, MIT, Zlib and CC0-1.0 parts) | Python package |
