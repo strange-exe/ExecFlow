@@ -12,10 +12,8 @@ import type { EditorHost } from "../editor/host";
 import { viewHost } from "../editor/host";
 import { SplitPane } from "../editor/split-pane";
 import { h } from "./dom";
-import { paneBounds, PANE_MIN, splitColumns } from "./split-size";
-
-export { splitBlocked } from "./split-size";
-import { createSplitter } from "./splitter";
+import { paneBounds, PANE_MIN, splitBlocked, splitColumns } from "./split-size";
+import type { createSplitter } from "./splitter";
 
 export interface SplitDeps {
   /** #editor-host: the first pane's view is in it now. */
@@ -30,6 +28,9 @@ export interface SplitDeps {
   lost(why: "closed" | "narrow"): void;
   /** The focus moved to the other side (the editor's file may have changed). */
   moved(): void;
+  /** splitter.ts's, handed over by the workbench: imported here, the bundler would move the
+   * splitter out of the first visit's code into a chunk of its own, which costs the first visit more. */
+  createSplitter: typeof createSplitter;
 }
 
 export interface SplitView {
@@ -59,7 +60,7 @@ export function openSplitView(deps: SplitDeps): SplitView {
   });
   panes[0].body.append(first.dom);
   const width = () => host.clientWidth;
-  const divider = createSplitter({
+  const divider = deps.createSplitter({
     orientation: "vertical",
     label: "Resize the editor panes",
     controls: "editor-pane-1",
@@ -147,6 +148,93 @@ export function openSplitView(deps: SplitDeps): SplitView {
       delete host.dataset.split;
       first.requestMeasure();
       if (hadFocus) manager.host.focus();
+    },
+  };
+}
+
+export interface SplitControllerDeps {
+  /** #editor-host. */
+  host: HTMLElement;
+  /** Split in the code board's head: the controller keeps its pressed state and title. */
+  button: HTMLElement;
+  manager(): EditorManager | null;
+  /** The Developer profile, with a file open. */
+  allowed(): boolean;
+  /** The phone-wide layout. */
+  narrow(): boolean;
+  /** A path's file name. */
+  nameOf(path: string): string;
+  /** An info notice (why the split can't open, or why it closed by itself). */
+  info(text: string): void;
+  /** A polite announcement. */
+  say(text: string): void;
+  onNarrowChange(listener: (narrow: boolean) => void): void;
+  createSplitter: SplitDeps["createSplitter"];
+}
+
+export interface SplitController {
+  readonly isOpen: boolean;
+  /** Splits the editor, or says why it can't; when split, puts the focus in the editor. */
+  open(): void;
+  /** Ends the split; the file being edited stays. `why`: the notice that says why it closed by itself. */
+  close(why?: string | null): void;
+  /** Moves the editor (and the focus) to the other pane, or says the editor isn't split. */
+  focusOther(): void;
+  /** Redraws the panes' heads. */
+  refresh(): void;
+}
+
+/** The workbench's side of the split editor: the palette commands and Split in the board's head
+ * land here, so the first visit carries none of it. */
+export function createSplitController(deps: SplitControllerDeps): SplitController {
+  let view: SplitView | null = null;
+  const render = () => {
+    deps.button.setAttribute("aria-pressed", String(view !== null));
+    deps.button.title = view ? "Close the split editor" : "Split the editor: two panes side by side";
+  };
+  const close = (why: string | null = null) => {
+    const v = view;
+    if (!v) return;
+    view = null;
+    v.close();
+    render();
+    if (why) deps.info(why);
+    else deps.say("Split editor closed.");
+  };
+  deps.onNarrowChange((narrow) => {
+    if (narrow) close("The split editor closed: the window is too narrow for two panes.");
+  });
+  return {
+    get isOpen() {
+      return view !== null;
+    },
+    open() {
+      const mgr = deps.manager();
+      if (view) return mgr?.host.focus();
+      if (!mgr || !deps.allowed()) return;
+      const why = splitBlocked(deps.narrow(), deps.host.clientWidth);
+      if (why) return deps.info(why);
+      view = openSplitView({
+        host: deps.host,
+        manager: mgr,
+        nameOf: (id) => deps.nameOf(mgr.path(id) ?? ""),
+        isDirty: (id) => mgr.isDirty(id),
+        describedBy: "editor-help",
+        // Not inside the editor's own close: the split closes once that has finished.
+        lost: (why) => queueMicrotask(() => close(why === "narrow" ? "The split editor closed: the code area is too narrow for two panes." : null)),
+        moved: render,
+        createSplitter: deps.createSplitter,
+      });
+      render();
+      deps.say("Editor split. The right pane shows the same file; the left pane is editing.");
+    },
+    close,
+    focusOther() {
+      if (!view) return deps.info("The editor isn't split. Choose Split editor first.");
+      view.focusOther();
+    },
+    refresh() {
+      view?.refresh();
     },
   };
 }
