@@ -541,7 +541,15 @@ function check(rt: Runtime, data: Extract<ToPython, { type: "check" }>) {
 // A listener, not self.onmessage: a program can assign js.self.onmessage (which only replaces a
 // handler of its own) but can't remove this one, since it has no reference to it. With onmessage, a
 // program that cleared it left the warm worker deaf, and its next run waited for the time limit.
-self.addEventListener("message", async ({ data }: MessageEvent<ToPython>) => {
+//
+// Only the page's own messages count. A program can build a MessageEvent and dispatch it on this
+// global (js.self.dispatchEvent), which would let it speak as the page: a second "init" with an
+// input channel of its own, a "run" that answers the page's next one. An event made by script has
+// isTrusted false, and no script can set it (it is an unforgeable own property of every Event:
+// https://dom.spec.whatwg.org/#dom-event-istrusted), so those are dropped here.
+self.addEventListener("message", async (event: MessageEvent<ToPython>) => {
+  if (!event.isTrusted) return;
+  const { data } = event;
   if (data.type === "init") {
     const t0 = performance.now();
     inputChannel = data.input;
