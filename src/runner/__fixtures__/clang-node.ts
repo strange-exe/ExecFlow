@@ -105,7 +105,9 @@ export const langOf = (path: string): "c" | "cpp" => (/\.(cpp|cc|cxx)$/.test(pat
 export async function rewrite(path: string, text: string, values = false): Promise<StepsUnit> {
   const lang = langOf(path);
   await engine().prepare(lang);
-  const unit = engine().withTree(lang, text, (root) => rewriteForSteps(root, text, lang === "cpp", values));
+  // Without values the rewriter's own default is used, so the tests of a run with steps check that
+  // a caller who doesn't ask for values never gets them.
+  const unit = engine().withTree(lang, text, (root) => (values ? rewriteForSteps(root, text, lang === "cpp", true) : rewriteForSteps(root, text, lang === "cpp")));
   if (!unit) throw new Error("the file couldn't be parsed");
   return unit;
 }

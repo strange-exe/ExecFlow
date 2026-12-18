@@ -281,6 +281,21 @@ test.describe("Run with steps (C and C++)", () => {
     expect(axe.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 
+  test("without values, Run with steps builds the program as before: the guide's scanf mistake prints what Run prints", async ({ page }) => {
+    // scanf("%d", age) with age never set: what it prints depends on where age lives, so a build
+    // that kept variables in memory (as values do) would print something else.
+    await openC(page, [{ name: "c-amp.c", text: example("c-amp.c") }]);
+    await giveInput(page, example("c-amp.stdin"));
+    const plain = await run(page, { timeout: 150_000 });
+    await expect(valuesBox(page)).not.toBeChecked();
+    const traced = await runWithSteps(page);
+    expect(traced.status).toBe(plain.status);
+    const said = (out: string) => /Next year you will be (-?\d+)/.exec(out)?.[1];
+    expect(said(plain.output)).toBeDefined();
+    expect(said(traced.output)).toBe(said(plain.output));
+    await expect(page.locator("#run-vars .run-vars-note")).toHaveText(VALUES_NOTE);
+  });
+
   test("Run again with values from the variables row; values are text only, control characters escaped", async ({ page }) => {
     // A char holding a control character and one holding '<': both are shown as C writes them, as text.
     const src = "#include <stdio.h>\nint main(void) {\n    char bell = 7;\n    char lt = '<';\n    int sum = bell + lt;\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n";
