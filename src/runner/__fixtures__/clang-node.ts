@@ -17,8 +17,9 @@ import { cc1Template, CE_INCLUDE, linkArgs, linkTemplate, parseDriverJobs, PROBE
 import { cleanToolOutput } from "../clang-diagnostics";
 import { emptyTree, fileAt, putFile } from "../clang-tree";
 import { DEFAULT_BUILD, unitArgs } from "../cpp-build";
-import { rewriteForSteps, STEPS_PRELUDE, STEPS_PRELUDE_PATH, type StepsUnit } from "../cpp-steps-rewrite";
+import { rewriteForSteps, stepsPrelude, STEPS_PRELUDE_PATH, type StepsUnit } from "../cpp-steps-rewrite";
 import { bindStepsImports, createStepsHost, readStepsTrace, STEPS_BYTES } from "../cpp-steps-trace";
+import { VALUES_BYTES } from "../cpp-steps-values";
 import { createWasi, describeCrash, Exit, importObject, OutputLimit } from "../cpp-wasi";
 import { WasiFs } from "../cpp-wasi-fs";
 
@@ -100,11 +101,11 @@ export function boot(): Promise<Toolchain> {
 
 export const langOf = (path: string): "c" | "cpp" => (/\.(cpp|cc|cxx)$/.test(path) ? "cpp" : "c");
 
-/** The file's rewrite for a run with steps, from the flowchart's own grammar (as the worker does). */
-export async function rewrite(path: string, text: string): Promise<StepsUnit> {
+/** The file's rewrite for a run with steps (`values`: with the variables), from the flowchart's own grammar (as the worker does). */
+export async function rewrite(path: string, text: string, values = false): Promise<StepsUnit> {
   const lang = langOf(path);
   await engine().prepare(lang);
-  const unit = engine().withTree(lang, text, (root) => rewriteForSteps(root, text, lang === "cpp"));
+  const unit = engine().withTree(lang, text, (root) => rewriteForSteps(root, text, lang === "cpp", values));
   if (!unit) throw new Error("the file couldn't be parsed");
   return unit;
 }
@@ -117,6 +118,8 @@ export interface BuildRequest {
   options?: BuildOptions;
   /** A run with steps: the entry unit (units[0]) is rewritten and compiled with the prelude. */
   steps?: boolean;
+  /** With steps: the variables' values too (the rewrite's registrations and the values prelude). */
+  values?: boolean;
 }
 
 export interface Built {
@@ -132,9 +135,9 @@ export interface Built {
 export async function build(req: BuildRequest): Promise<Built> {
   const tc = await boot();
   const units = req.units ?? req.files.map(([p]) => p).filter((p) => /\.(c|cpp|cc|cxx)$/.test(p));
-  const steps = req.steps ? await rewrite(units[0], req.files.find(([p]) => p === units[0])![1]) : null;
+  const steps = req.steps ? await rewrite(units[0], req.files.find(([p]) => p === units[0])![1], req.values === true) : null;
   const files: [string, string][] = req.files.map(([p, t]) => [`/w/${p}`, steps && p === units[0] ? steps.text : t]);
-  if (steps) files.push([STEPS_PRELUDE_PATH, STEPS_PRELUDE]);
+  if (steps) files.push([STEPS_PRELUDE_PATH, stepsPrelude(req.values === true)]);
   let text = "";
   const objects: [string, Uint8Array][] = [];
   const t0 = performance.now();
@@ -163,10 +166,15 @@ export interface Ran {
   /** A run with steps: the trace as the page reads it (readStepsTrace), and the refused calls. */
   trace?: RunTrace;
   refused?: number;
+  /** A run with values: the values buffer's head ([ints, pool cut, decl calls refused, value events]). */
+  valuesHead?: number[];
 }
 
-/** Runs a program the way c-runner.worker.ts does: the Input box's text up front, then end of input. */
-export function runWasm(wasm: Uint8Array, stdin = "", steps?: Pick<StepsUnit, "codes" | "lines"> | null, outputCap = 524_288): Ran {
+/**
+ * Runs a program the way c-runner.worker.ts does: the Input box's text up front, then end of input.
+ * With `steps.values` (a rewrite with values) the host records the variables too.
+ */
+export function runWasm(wasm: Uint8Array, stdin = "", steps?: Pick<StepsUnit, "codes" | "lines" | "values"> | null, outputCap = 524_288): Ran {
   const enc = new TextEncoder();
   const decs = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   const out = { stdout: "", stderr: "" };
@@ -188,13 +196,16 @@ export function runWasm(wasm: Uint8Array, stdin = "", steps?: Pick<StepsUnit, "c
   const module = new WebAssembly.Module(wasm as Uint8Array<ArrayBuffer>);
   const imports = importObject(module, host);
   const buffer = steps ? new ArrayBuffer(STEPS_BYTES) : null;
-  if (steps && buffer) bindStepsImports(imports, createStepsHost(buffer, { codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines }));
+  const values = steps?.values ? { buffer: new ArrayBuffer(VALUES_BYTES), map: steps.values } : null;
+  const stepsHost = steps && buffer ? createStepsHost(buffer, { codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines }, values ?? undefined) : null;
+  if (stepsHost) bindStepsImports(imports, stepsHost, values !== null);
   let exit = 0;
   let crash: string | undefined;
   const t0 = performance.now();
   try {
     const instance = new WebAssembly.Instance(module, imports);
     host.bind(instance.exports.memory as WebAssembly.Memory);
+    stepsHost?.bindMemory(instance.exports.memory as WebAssembly.Memory);
     (instance.exports._start as () => void)();
   } catch (e) {
     if (e instanceof Exit) exit = e.code;
@@ -207,8 +218,9 @@ export function runWasm(wasm: Uint8Array, stdin = "", steps?: Pick<StepsUnit, "c
   const ms = performance.now() - t0;
   const ran: Ran = { stdout: out.stdout, stderr: out.stderr, exit, ms, ...(crash ? { crash } : {}) };
   if (steps && buffer) {
-    ran.trace = readStepsTrace(buffer, steps.codes, steps.lines);
+    ran.trace = readStepsTrace(buffer, steps.codes, steps.lines, values);
     ran.refused = new Int32Array(buffer, 0, 4)[3];
+    if (values) ran.valuesHead = Array.from(new Int32Array(values.buffer, 0, 4));
   }
   return ran;
 }
