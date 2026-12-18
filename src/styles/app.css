@@ -5,6 +5,7 @@
    section "desktop: the editor as a sheet"). Components use the tokens in tokens.css only. */
 @import "./tokens.css";
 @import "./wordmark.css";
+@import "./theme-wipe.css";
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }

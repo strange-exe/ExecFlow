@@ -342,8 +342,13 @@ export async function openIn(page: Page, path: string, colorScheme?: "light" | "
  * cursor blink never ends). Run it before an axe scan: mid-fade text is part transparent, and axe
  * reports its contrast (the phone's view-in fade, CI runs 44546211530 and 44927330759).
  */
-export const settled = (page: Page) =>
-  page.evaluate(() =>
+export const settled = async (page: Page) => {
+  // A chosen theme is painted inside a view transition, one frame after the click: until the wipe
+  // is over the page still shows the old colours and the fades to the new ones have not started,
+  // so there is nothing in getAnimations() to wait for yet. The root carries data-theme-wipe from
+  // the click until the transition has finished.
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-theme-wipe"), undefined, { timeout: 15_000 });
+  await page.evaluate(() =>
     Promise.all(
       document
         .getAnimations()
@@ -351,6 +356,7 @@ export const settled = (page: Page) =>
         .map((a) => a.finished.catch(() => undefined)), // a cancelled one rejects
     ).then(() => undefined),
   );
+};
 
 export async function openApp(page: Page, path = "/") {
   const open = new Map<Request, number>();
