@@ -1038,7 +1038,7 @@ int main(void) {
       return readValues(buf, map, trace, rawIndex)!;
     };
     const slot = map.vars[0].findIndex((x) => x.name === "a");
-    const rec = (event: number, value: number, kind = KIND.signed, size = 4, s = slot) => [event, s | (size << 8) | (kind << 16), value];
+    const rec = (event: number, value: number, kind: number = KIND.signed, size = 4, s = slot) => [event, s | (size << 8) | (kind << 16), value];
     const ok = read([...rec(1, 10), ...rec(2, 11)]);
     expect(ok.cut).toBeNull();
     expect(ok.texts).toEqual(["10", "11"]);

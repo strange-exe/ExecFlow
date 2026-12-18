@@ -6,6 +6,7 @@
 import type { FromProgram, ToProgram } from "../runner/clang-protocol";
 import { TailWriter } from "../runner/cpp-output-tail";
 import { bindStepsImports, createStepsHost, STEPS_BYTES } from "../runner/cpp-steps-trace";
+import { VALUES_BYTES } from "../runner/cpp-steps-values";
 import { createWasi, describeCrash, Exit, importObject, OutputLimit } from "../runner/cpp-wasi";
 import { WasiFs } from "../runner/cpp-wasi-fs";
 
@@ -84,15 +85,20 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
   let crash: string | undefined;
   // A run with steps without a shared buffer: the host writes here, and it goes back with "done".
   const ownSteps = data.steps && !data.steps.buffer ? new ArrayBuffer(STEPS_BYTES) : null;
+  // A run with values: the same for the variables' records.
+  const values = data.steps?.values;
+  const ownValues = values && !values.buffer ? new ArrayBuffer(VALUES_BYTES) : null;
   try {
     // Compiled here on this worker's own thread, not with WebAssembly.compile: WebKit queues an
     // async compile behind the C/C++ pack's (tens of MB), so a first run right after the pack
     // arrived waited there past its time limit (measured 2026-11-01: 3 of 9 runs, never with this).
     const module = new WebAssembly.Module(data.wasm as Uint8Array<ArrayBuffer>);
     const imports = importObject(module, host);
-    if (data.steps) bindStepsImports(imports, createStepsHost(data.steps.buffer ?? ownSteps!, data.steps));
+    const steps = data.steps ? createStepsHost(data.steps.buffer ?? ownSteps!, data.steps, values ? { buffer: values.buffer ?? ownValues!, map: values.map } : undefined) : null;
+    if (steps) bindStepsImports(imports, steps, !!values);
     const instance = new WebAssembly.Instance(module, imports);
     host.bind(instance.exports.memory as WebAssembly.Memory);
+    steps?.bindMemory(instance.exports.memory as WebAssembly.Memory);
     (instance.exports._start as () => void)();
   } catch (e) {
     if (e instanceof Exit) exitCode = e.code;
@@ -102,6 +108,7 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
   flush();
   const changed = fs.changes().filter((f) => f.bytes.length <= MAX_WRITTEN_BYTES).slice(0, MAX_WRITTEN);
   post({
-    type: "done", exitCode, crash, truncated, ms: performance.now() - t0 - host.inputWaitMs, written: changed, ...(ownSteps ? { steps: ownSteps } : {}),
-  }, [...changed.map((f) => f.bytes.buffer), ...(ownSteps ? [ownSteps] : [])]);
+    type: "done", exitCode, crash, truncated, ms: performance.now() - t0 - host.inputWaitMs, written: changed,
+    ...(ownSteps ? { steps: ownSteps } : {}), ...(ownValues ? { values: ownValues } : {}),
+  }, [...changed.map((f) => f.bytes.buffer), ...(ownSteps ? [ownSteps] : []), ...(ownValues ? [ownValues] : [])]);
 };

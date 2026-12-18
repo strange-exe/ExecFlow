@@ -3,6 +3,7 @@
 // worker that executes one compiled program.
 
 import type { BuildOptions, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
+import type { StepsValues } from "./cpp-steps-values";
 import type { BuildUnit, CLang } from "./program";
 
 export type { BuildUnit, CLang };
@@ -27,12 +28,19 @@ export type ToCompiler =
        * diagnostics are not shown: the plain build before it gave the user's.
        */
       steps?: true;
+      /**
+       * With steps, the variables' values too (never set otherwise): the rewrite registers scalar
+       * variables with the host, and the build sends the table that says which are in scope where.
+       */
+      values?: true;
     };
 
 /** What the page needs of a build with steps: the rewritten file's functions and its line count. */
 export interface BuiltSteps {
   codes: { name: string; line: number; untraced?: boolean }[];
   lines: number;
+  /** A build with values: the rewrite's table of variables (cpp-steps-values.ts). */
+  values?: StepsValues;
 }
 
 export type UnitState = "cached" | "ok" | "failed";
@@ -87,7 +95,14 @@ export type ToProgram = {
    * events into (shared, so the page reads it even after terminate(); null without cross-origin
    * isolation: the worker then sends its own buffer back with "done").
    */
-  steps?: { buffer: SharedArrayBuffer | null; codes: number; untraced: number[]; lines: number };
+  steps?: {
+    buffer: SharedArrayBuffer | null;
+    codes: number;
+    untraced: number[];
+    lines: number;
+    /** A run with values: the records' buffer (shared, or null as for `buffer`) and the table. */
+    values?: { buffer: SharedArrayBuffer | null; map: StepsValues };
+  };
 };
 
 export type FromProgram =
@@ -107,4 +122,6 @@ export type FromProgram =
       written: { path: string; bytes: Uint8Array }[];
       /** A run with steps without a shared buffer: the trace host's own buffer (transferred). */
       steps?: ArrayBuffer;
+      /** A run with values without a shared buffer: the host's own records buffer (transferred). */
+      values?: ArrayBuffer;
     };
