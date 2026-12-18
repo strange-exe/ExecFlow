@@ -31,6 +31,7 @@ import {
   type ConfigState,
 } from "../sync/github-app-auth";
 import { listReachable } from "../sync/installations";
+import { SyncGate } from "../sync/sync-gate";
 import { checkAccess, explainError, type AuthKind } from "../sync/repo-check";
 import * as shareRules from "../sync/share";
 import { forgetAppTokens, forgetToken, loadAppTokens, loadToken, rememberAppTokens, rememberToken } from "../sync/token-store";
@@ -72,9 +73,10 @@ export interface SyncController {
   share(path: WsPath, returnFocus: HTMLElement | null): Promise<void>;
   /**
    * History (Developer profile, src/sync/history.ts): the connection and this tab's client, for
-   * reads only (null when not connected). Nothing here changes what a sync does.
+   * reads only (null when not connected), and the gate its Restore runs through so it never
+   * writes while a sync runs here (src/sync/sync-gate.ts). Nothing here changes what a sync does.
    */
-  historyAccess(): { client: GitHubClient | null; remote: RemoteMeta; auth: AuthKind } | null;
+  historyAccess(): { client: GitHubClient | null; remote: RemoteMeta; auth: AuthKind; gate: SyncGate } | null;
 }
 
 /**
@@ -138,6 +140,8 @@ const sameRepo = (a: RemoteMeta | null, owner: string, repo: string, branch: str
 
 export function createSyncController(host: SyncHost, button: HTMLButtonElement): SyncController {
   const store = createSyncStore(host.db, host.ws, { canWrite: () => host.tab.canWrite() });
+  /** A restore from History never runs during a sync of this tab, nor a sync during a restore. */
+  const gate = new SyncGate();
   const device = deviceName(navigator.userAgent, navigator.platform ?? "");
   let remote: RemoteMeta | null = null;
   let client: GitHubClient | null = null;
@@ -283,7 +287,12 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     if (why) host.notice.show(`${why} ${MESSAGE_UNUSED}`, { tone: "info" });
   }
 
-  async function runOnce(reason: RunReason): Promise<RunOutcome> {
+  /** One sync, from its first step to its report, kept apart from History's Restore (sync-gate.ts). */
+  function runOnce(reason: RunReason): Promise<RunOutcome> {
+    return gate.sync(() => runSyncOnce(reason));
+  }
+
+  async function runSyncOnce(reason: RunReason): Promise<RunOutcome> {
     if (asking && !isManual(reason)) {
       held = reason;
       button.dataset.syncHeld = reason;
@@ -1164,6 +1173,6 @@ export function createSyncController(host: SyncHost, button: HTMLButtonElement):
     },
     finishSignIn,
     share,
-    historyAccess: () => (remote ? { client, remote: { ...remote }, auth: authKind() } : null),
+    historyAccess: () => (remote ? { client, remote: { ...remote }, auth: authKind(), gate } : null),
   };
 }

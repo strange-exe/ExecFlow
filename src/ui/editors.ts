@@ -18,6 +18,7 @@ export type Editors = Pick<
   | "close"
   | "rename"
   | "replaceContent"
+  | "apply"
   | "reveal"
   | "setReadOnly"
   | "setPrefs"
@@ -44,6 +45,7 @@ export function noEditor(): Editors & { readonly readOnly: boolean } {
     close: () => ({ closed: true, dirty: false }),
     rename: () => false,
     replaceContent: () => false,
+    apply: () => false,
     reveal: () => false,
     setReadOnly(on: boolean, id?: string) {
       if (id === undefined) readOnly = on;
