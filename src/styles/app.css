@@ -1759,10 +1759,15 @@ input.switch {
    as keycap arrows round "step 07 / 19" in mono, then a thin tick bar (a tick per step after Start:
    taken in the trace's ink, the step shown in the focus pink and taller, so it is a shape as well as
    a colour; past TICK_CAP a proportional bar). The variables row under it holds `name = value`
-   chips in mono on the code's ground. Without steps it is one quiet sentence (C, C++, no run yet).
+   chips in mono on the code's ground. Without steps it is one quiet sentence (no run yet; for C and
+   C++, with "Run with steps" after it).
    Ticks and the keycaps move with the interface spring; under reduced motion they just change. */
 .run-steps { display: flex; align-items: center; min-width: 0; }
 .run-steps-words { margin: 0; min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+/* C and C++: "Run with steps" after the sentence (the tertiary text button, at the sentence's size;
+   it keeps its whole name while the sentence gives way). As tall as the step keys: --tool, 44 px on
+   a touch screen or a phone. */
+.run-steps-offer { flex: none; min-height: var(--tool); margin-left: var(--s2); font-size: 12px; white-space: nowrap; }
 /* (.run-stepper, not .stepper: that is Settings' font-size stepper, a bordered box.) */
 /* An 8 px gap: a pressed key's focus ring (2 px out, 2 px wide) stays off the count beside it. */
 .run-stepper { display: flex; align-items: center; gap: var(--s2); min-width: 0; }

@@ -16,7 +16,7 @@ const CPP_IO = new Set([...C_IO, "getline"]);
 /** A goto's note when its label exists but sits inside a box shown as one step. */
 const FOLDED_LABEL = "label inside a step shown as one";
 
-interface FnDef {
+export interface FnDef {
   name: string;
   simple: string;
   node: Node;
@@ -38,8 +38,12 @@ function declaredName(def: Node): string | null {
 
 const simpleName = (name: string) => name.split("::").at(-1)!;
 
-/** Function definitions at the top level, in namespaces, classes, templates and extern "C" blocks. */
-function collectFunctions(root: Node): FnDef[] {
+/**
+ * Function definitions at the top level, in namespaces, classes, templates and extern "C" blocks.
+ * Also the functions "Run with steps" traces (runner/steps-rewrite.ts): the same names and first
+ * lines as the charts, so a trace's codes match the charts by construction.
+ */
+export function collectFunctions(root: Node): FnDef[] {
   const out: FnDef[] = [];
   const stack: { node: Node; prefix: string }[] = [{ node: root, prefix: "" }];
   /** A named scope (namespace, class): its functions' names start with "Name::". */

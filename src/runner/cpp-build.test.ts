@@ -38,6 +38,17 @@ describe("compiler arguments", () => {
     expect(semanticArgs("c", DEFAULT_BUILD)).toEqual(["-std=gnu11", "-O2"]);
   });
 
+  it("a run with steps adds its prelude after the precompiled header; without it the arguments are exactly Run's", () => {
+    const base = { unit: { path: "x.cpp", lang: "cpp" as const }, root: "", common: COMMON, options: DEFAULT_BUILD, id: "id", pch: "/pch/k.pch" };
+    const plain = unitArgs(base);
+    const steps = unitArgs({ ...base, prelude: "/ce/steps/execflow-steps.h" });
+    expect(steps.join(" ")).toContain("-include-pch /pch/k.pch -include /ce/steps/execflow-steps.h -dependency-file");
+    expect(steps.filter((a) => !["-include", "/ce/steps/execflow-steps.h"].includes(a))).toEqual(plain);
+    // No prelude: not a word of it (a normal Run's compile is unchanged).
+    expect(plain).not.toContain("-include");
+    expect(unitArgs({ ...base, prelude: undefined })).toEqual(plain);
+  });
+
   it("keeps only options clang 22 accepts, reads the old spellings as today's, and says what it changed", () => {
     const r = checkBuildOptions({ cStd: "c99", cxxStd: "c++2a", opt: "1", warnings: ["-Wall", "-Wextra", "-o", "x"] });
     expect(r.options).toEqual({ cStd: "c99", cxxStd: "c++20", opt: "1", warnings: ["-Wall", "-Wextra"] });

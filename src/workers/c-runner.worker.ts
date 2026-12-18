@@ -5,6 +5,7 @@
 // call the WASI functions bound here (no JS, network or storage).
 import type { FromProgram, ToProgram } from "../runner/clang-protocol";
 import { TailWriter } from "../runner/cpp-output-tail";
+import { bindStepsImports, createStepsHost, STEPS_BYTES } from "../runner/cpp-steps-trace";
 import { createWasi, describeCrash, Exit, importObject, OutputLimit } from "../runner/cpp-wasi";
 import { WasiFs } from "../runner/cpp-wasi-fs";
 
@@ -81,12 +82,16 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
 
   let exitCode = 0;
   let crash: string | undefined;
+  // A run with steps without a shared buffer: the host writes here, and it goes back with "done".
+  const ownSteps = data.steps && !data.steps.buffer ? new ArrayBuffer(STEPS_BYTES) : null;
   try {
     // Compiled here on this worker's own thread, not with WebAssembly.compile: WebKit queues an
     // async compile behind the C/C++ pack's (tens of MB), so a first run right after the pack
     // arrived waited there past its time limit (measured 2026-11-01: 3 of 9 runs, never with this).
     const module = new WebAssembly.Module(data.wasm as Uint8Array<ArrayBuffer>);
-    const instance = new WebAssembly.Instance(module, importObject(module, host));
+    const imports = importObject(module, host);
+    if (data.steps) bindStepsImports(imports, createStepsHost(data.steps.buffer ?? ownSteps!, data.steps));
+    const instance = new WebAssembly.Instance(module, imports);
     host.bind(instance.exports.memory as WebAssembly.Memory);
     (instance.exports._start as () => void)();
   } catch (e) {
@@ -97,6 +102,6 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
   flush();
   const changed = fs.changes().filter((f) => f.bytes.length <= MAX_WRITTEN_BYTES).slice(0, MAX_WRITTEN);
   post({
-    type: "done", exitCode, crash, truncated, ms: performance.now() - t0 - host.inputWaitMs, written: changed,
-  }, changed.map((f) => f.bytes.buffer));
+    type: "done", exitCode, crash, truncated, ms: performance.now() - t0 - host.inputWaitMs, written: changed, ...(ownSteps ? { steps: ownSteps } : {}),
+  }, [...changed.map((f) => f.bytes.buffer), ...(ownSteps ? [ownSteps] : [])]);
 };

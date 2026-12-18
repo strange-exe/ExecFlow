@@ -158,4 +158,26 @@ export class FlowEngine {
       tree.delete();
     }
   }
+
+  /**
+   * Parses `source` and hands its tree to `use` (C/C++ "Run with steps" rewrites the file from it:
+   * runner/steps-rewrite.ts); null when the file is too big or the parse ran out of time. The tree
+   * is freed after `use` returns, so nothing of it may be kept. Call prepare(language) first.
+   */
+  withTree<T>(language: FlowLanguage, source: string, use: (root: Node) => T): T | null {
+    const parser = this.parsers.get(language);
+    if (!parser) throw new Error(`the ${language} grammar is not loaded`);
+    if (source.length > MAX_FILE_BYTES || UTF8.encode(source).length > MAX_FILE_BYTES) return null;
+    const stop = performance.now() + this.parseBudgetMs;
+    const tree = parser.parse(source, null, { progressCallback: () => performance.now() > stop });
+    if (!tree) {
+      parser.reset();
+      return null;
+    }
+    try {
+      return use(tree.rootNode);
+    } finally {
+      tree.delete();
+    }
+  }
 }

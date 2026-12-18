@@ -339,6 +339,18 @@ async function unitId(path: WsPath): Promise<string> {
 
 type BuildMsg = Extract<ToCompiler, { type: "build" }>;
 
+/**
+ * A build with steps ("Run with steps", cpp-steps-load.ts, loaded only now): the entry unit's
+ * rewrite, or why there is none. The rewriter and its grammar never load for a normal Run.
+ */
+async function stepsFor(msg: BuildMsg) {
+  const steps = await import("../runner/cpp-steps-load");
+  const entry = msg.units[0];
+  const text = msg.files.find((f) => f.path === entry?.path)?.text;
+  const unit = entry && text !== undefined ? await steps.rewriteUnit(entry.lang, text) : "the run file isn't in the build";
+  return { steps, unit };
+}
+
 async function build(msg: BuildMsg) {
   const t0 = performance.now();
   const tc = toolchain!;
@@ -347,6 +359,19 @@ async function build(msg: BuildMsg) {
   for (const f of msg.files) hashes.set(f.path, await hashText(f.text));
   /** The workspace as the compiler sees it: every source and header under /w. */
   const workspace: [string, Uint8Array][] = msg.files.map((f) => [memfsPath(f.path, MOUNT), enc.encode(f.text)]);
+  // A run with steps: the entry's rewrite stands in for it, with the prelude beside it.
+  const traced = msg.steps ? await stepsFor(msg) : null;
+  if (traced && typeof traced.unit === "string") {
+    post({ type: "built", id: msg.id, ok: false, stage: "compile", diagnostics: [], compileMs: performance.now() - t0, linkMs: 0, compiled: 0, reused: 0, recycle: false, stepsError: traced.unit });
+    return;
+  }
+  const stepsUnit = traced && typeof traced.unit !== "string" ? traced.unit : null;
+  const stepsEntry = stepsUnit ? msg.units[0].path : null;
+  if (traced && stepsUnit && stepsEntry !== null) {
+    const at = memfsPath(stepsEntry, MOUNT);
+    for (const file of workspace) if (file[0] === at) file[1] = enc.encode(stepsUnit.text);
+    workspace.push([traced.steps.STEPS_PRELUDE_PATH, enc.encode(traced.steps.STEPS_PRELUDE)]);
+  }
   const byPath = new Map(msg.files.map((f) => [f.path, f]));
   const map = workspaceMap(hashes.keys(), MOUNT);
   const headerSetKey = await hashText([...hashes.keys()].filter((p) => !msg.units.some((u) => u.path === p)).sort().join("\n"));
@@ -362,14 +387,18 @@ async function build(msg: BuildMsg) {
   for (const unit of msg.units) {
     const u0 = performance.now();
     post({ type: "step", id: msg.id, step: "compile", path: unit.path });
-    const id = await unitId(unit.path);
+    // The rewritten entry of a build with steps: its own object name, never cached (the rewrite
+    // takes milliseconds; the plain build's cached object stays for the next Run).
+    const withSteps = unit.path === stepsEntry;
+    const id = (await unitId(unit.path)) + (withSteps ? "-s" : "");
+    const prelude = withSteps && traced ? { prelude: traced.steps.STEPS_PRELUDE_PATH } : {};
     const common = tc.common[unit.lang];
     let k = wantsPch(unit, byPath, msg.root) ? await pchKey(tc, options) : null;
     let pch = k ? await ensurePch(tc, k, options, msg.id, unit.path) : null;
     if (!pch) k = null;
     const argsKey = await hashText(JSON.stringify([PACK.version, INIT_SOURCE,
-      unitArgs({ unit, root: msg.root, common, options, id, pch: k ? pchPath(k) : null, mount: MOUNT })]));
-    const record = records.get(unit.path);
+      unitArgs({ unit, root: msg.root, common, options, id, pch: k ? pchPath(k) : null, mount: MOUNT, ...prelude })]));
+    const record = withSteps ? undefined : records.get(unit.path);
     if (record && record.argsKey === argsKey && record.srcHash === hashes.get(unit.path) && record.headerSetKey === headerSetKey &&
       record.deps.every(([p, h]) => hashes.get(p) === h)) {
       reused++;
@@ -379,11 +408,11 @@ async function build(msg: BuildMsg) {
       post({ type: "unit", id: msg.id, path: unit.path, state: "cached", ms: performance.now() - u0, diagnostics: record.diagnostics });
       continue;
     }
-    records.delete(unit.path); // never reuse an object from before a failed compile
+    if (!withSteps) records.delete(unit.path); // never reuse an object from before a failed compile
     const compile = () => {
       const files: [string, Uint8Array][] = [...workspace];
       if (k && pch) files.push([pchPath(k), pch]);
-      return tool(["clang", ...unitArgs({ unit, root: msg.root, common, options, id, pch: k ? pchPath(k) : null, mount: MOUNT })], treeFor(tc, files));
+      return tool(["clang", ...unitArgs({ unit, root: msg.root, common, options, id, pch: k ? pchPath(k) : null, mount: MOUNT, ...prelude })], treeFor(tc, files));
     };
     let r = await compile();
     // Only retry for PCH problems ("PCH file was compiled...", "malformed or corrupted AST file"):
@@ -415,17 +444,31 @@ async function build(msg: BuildMsg) {
       const deps = parseDepfile(depfile ? dec.decode(depfile) : "").map((p) => map(p)).filter((p): p is WsPath => p !== null && p !== unit.path);
       objects.set(`/o/${id}.o`, [unit.path, object]);
       includes.set(unit.path, deps);
-      records.set(unit.path, { argsKey, srcHash: hashes.get(unit.path)!, deps: deps.map((p) => [p, hashes.get(p)!]), headerSetKey, object, diagnostics });
+      if (!withSteps) records.set(unit.path, { argsKey, srcHash: hashes.get(unit.path)!, deps: deps.map((p) => [p, hashes.get(p)!]), headerSetKey, object, diagnostics });
     } else {
       failed = true;
       includes.set(unit.path, includeClosure(unit.path, byPath, msg.root));
     }
     all.push(...diagnostics);
-    post({ type: "unit", id: msg.id, path: unit.path, state: object ? "ok" : "failed", ms: performance.now() - u0, diagnostics });
+    // The rewrite's diagnostics are never shown (its columns moved): the plain build gave the user's.
+    post({ type: "unit", id: msg.id, path: unit.path, state: object ? "ok" : "failed", ms: performance.now() - u0, diagnostics: withSteps ? [] : diagnostics });
   }
   const compileMs = performance.now() - t0;
   const finish = (rest: Omit<Extract<FromCompiler, { type: "built" }>, "type" | "id" | "compileMs" | "compiled" | "reused" | "recycle" | "internalError">, transfer: Transferable[] = []) => {
-    post({ type: "built", id: msg.id, compileMs, compiled, reused, recycle: !!internalError, ...(internalError ? { internalError } : {}), ...rest }, transfer);
+    // A build with steps sends no diagnostics: what worked gives the page the step map, what didn't
+    // gives a reason for a bug report (in the user's own columns where it can), and the program runs plain.
+    const steps = traced && stepsUnit
+      ? rest.ok ? { diagnostics: [], steps: { codes: stepsUnit.codes, lines: stepsUnit.lines } } : { diagnostics: [], stepsError: stepsReason(rest.diagnostics, internalError) }
+      : {};
+    post({ type: "built", id: msg.id, compileMs, compiled, reused, recycle: !!internalError, ...(internalError ? { internalError } : {}), ...rest, ...steps }, transfer);
+  };
+  const stepsReason = (diagnostics: ToolDiagnostic[], crashed?: string): string => {
+    if (crashed) return `the build with steps crashed (${crashed})`;
+    const d = diagnostics.find((x) => x.severity === "error");
+    if (!d) return "the build with steps failed without saying why";
+    const col = d.col === undefined ? null : d.base === 1 ? d.col : d.col + 1;
+    const mapped = col !== null && d.path === stepsEntry && traced && stepsUnit ? traced.steps.mapColumn(stepsUnit.shifts, d.line, col) : col;
+    return `the build with steps failed: ${d.path ?? "the program"}:${d.line}${mapped !== null ? `:${mapped}` : ""}: ${d.message}`;
   };
   if (failed) {
     finish({ ok: false, stage: "compile", diagnostics: dedupeDiagnostics(all), linkMs: 0 });

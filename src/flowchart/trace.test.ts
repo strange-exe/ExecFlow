@@ -198,6 +198,94 @@ describe("run trace mapping", () => {
   });
 });
 
+/**
+ * C and C++ runs with steps (runner/cpp-steps-rewrite.ts): one line event before each statement and
+ * one per loop test, so a C for header (init, test and update on one line) gets an event per test.
+ * The run reaches the test through the update, not the init: replay must step to the box on the
+ * line that the run can reach (the spike found the first box, the init, gave wrong arrows).
+ */
+describe("run trace mapping, C and C++ (Run with steps)", () => {
+  const LP_FOR = [
+    "#include <stdio.h>",
+    "",
+    "int main(void) {",
+    "    int n;",
+    '    printf("Table of: ");',
+    '    scanf("%d", &n);',
+    "    for (int i = 1; i <= 10; i++) {",
+    '        printf("%d x %d = %d\\n", n, i, n * i);',
+    "    }",
+    "    return 0;",
+    "}",
+    "",
+  ].join("\n");
+  /** main's events with input 7: 4, 5, 6, then the test and the body ten times, the last test, return 0. */
+  const LP_FOR_LINES = [4, 5, 6, ...Array.from({ length: 10 }, () => [7, 8]).flat(), 7, 10, -1];
+  /** Times the run went into the box whose text starts with `to`. */
+  const into = (chart: FlowChart, t: ChartTrace, to: string) => {
+    const id = chart.nodes.find((n) => n.text.startsWith(to))!.id;
+    return chart.edges.reduce((sum, e, i) => sum + (e.to === id ? t.counts[i] : 0), 0);
+  };
+  const cTrace = (lines: number[], name = "main", line = 3): RunTrace => ({
+    codes: [{ name, line }],
+    calls: Int32Array.from([0]),
+    events: Int32Array.from(lines.flatMap((l) => [0, l])),
+    partial: false,
+  });
+
+  test("a for loop: the init once, the test 11 times (Yes 10, No 1), the update and its jump back 10 times", async () => {
+    const chart = ok((await chartFile("c", LP_FOR)).charts[0]);
+    const t = traceChart(chart, cTrace(LP_FOR_LINES), false)!;
+    expect(t.unsure).toEqual([]);
+    expect(t.calls).toBe(1);
+    expect(count(chart, t, "int i = 1")).toBe(1);
+    expect(count(chart, t, "i <= 10", "Yes")).toBe(10);
+    expect(count(chart, t, "i <= 10", "No")).toBe(1);
+    expect(count(chart, t, "printf(\"%d x %d")).toBe(10);
+    expect(count(chart, t, "i++")).toBe(10);
+    expect(into(chart, t, "return 0")).toBe(1);
+  });
+
+  test("an if at the start of a for body: its Yes and No are counted (fe-prime, 17 = prime)", async () => {
+    const source = [
+      "#include <stdio.h>",
+      "",
+      "int main(void) {",
+      "    int n, i, is_prime = 1;",
+      '    printf("Enter a number: ");',
+      '    scanf("%d", &n);',
+      "    if (n < 2) {",
+      "        is_prime = 0;",
+      "    }",
+      "    for (i = 2; i * i <= n; i++) {",
+      "        if (n % i == 0) {",
+      "            is_prime = 0;",
+      "            break;",
+      "        }",
+      "    }",
+      "    if (is_prime) {",
+      '        printf("%d is prime\\n", n);',
+      "    } else {",
+      '        printf("%d is not prime\\n", n);',
+      "    }",
+      "    return 0;",
+      "}",
+      "",
+    ].join("\n");
+    const chart = ok((await chartFile("c", source)).charts[0]);
+    // n = 17: i = 2, 3, 4 pass the test (4 * 4 <= 17), 5 doesn't; 17 % i is never 0.
+    const t = traceChart(chart, cTrace([4, 5, 6, 7, 10, 11, 10, 11, 10, 11, 10, 16, 17, 21, -1]), false)!;
+    expect(t.unsure).toEqual([]);
+    expect(count(chart, t, "i * i <= n", "Yes")).toBe(3);
+    expect(count(chart, t, "i * i <= n", "No")).toBe(1);
+    expect(count(chart, t, "n % i == 0", "Yes")).toBe(0);
+    expect(count(chart, t, "n % i == 0", "No")).toBe(3);
+    expect(into(chart, t, 'printf("%d is prime')).toBe(1);
+    expect(into(chart, t, 'printf("%d is not prime')).toBe(0);
+    expect(count(chart, t, "i++")).toBe(3);
+  });
+});
+
 describe("run trace drawing words", () => {
   it("connector width by passes: 1.5, 2.5, 3, 4 px for 1, 2, 3, 5 or more", () => {
     expect([1, 2, 3, 4, 5, 50].map(traceWidth)).toEqual([1.5, 2.5, 3, 3.5, 4, 4]);

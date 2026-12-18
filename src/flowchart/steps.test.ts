@@ -202,14 +202,36 @@ describe("step model", () => {
 
   test("no step-through: another language, no run, a function not called, a generator", async () => {
     const [program, g] = await charts("def g():\n    yield 1\nprint(2)\n");
-    expect(stepsFor(program, moduleTrace([3]), { program: true, lang: "c" })).toEqual({ ok: false, reason: "language" });
-    expect(stepsFor(program, moduleTrace([3]), { program: true, lang: "cpp" })).toEqual({ ok: false, reason: "language" });
+    expect(stepsFor(program, moduleTrace([3]), { program: true, lang: "plain" })).toEqual({ ok: false, reason: "language" });
     expect(stepsFor(program, undefined, { program: true, lang: "python" })).toEqual({ ok: false, reason: "no-run" });
     expect(stepsFor(g, moduleTrace([3]), { program: false, lang: "python" })).toEqual({ ok: false, reason: "not-called" });
     const gen = { ...moduleTrace([3]), codes: [{ name: "<module>", line: 1 }, { name: "g", line: 1, untraced: true }] };
     expect(stepsFor(g, gen, { program: false, lang: "python" })).toEqual({ ok: false, reason: "untraced" });
-    expect(NO_STEPS_WORDS.language).toBe("Step-through is for Python for now.");
     for (const words of Object.values(NO_STEPS_WORDS)) expect(words).toMatch(/^[A-Z][\x20-\x7e]+\.$/);
+  });
+
+  test("C and C++: steps only on request (Run with steps); then a traced run steps as Python's does", async () => {
+    const src = "#include <stdio.h>\nconstexpr int sq(int n) { return n * n; }\nint main(void) {\n    int s = 0;\n    for (int i = 0; i < 2; i++) {\n        s += i;\n    }\n    return s;\n}\n";
+    const file = await chartFile("cpp", src);
+    const sq = ok(file.charts.find((c) => c.name === "sq")!);
+    const main = ok(file.charts.find((c) => c.name === "main")!);
+    for (const lang of ["c", "cpp"]) expect(stepsFor(main, undefined, { program: false, lang })).toEqual({ ok: false, reason: "on-request" });
+    expect(NO_STEPS_WORDS["on-request"]).toBe("Runs the program again and records each step, so it can be slower.");
+    const trace: RunTrace = {
+      codes: [{ name: "sq", line: 2, untraced: true }, { name: "main", line: 3 }],
+      calls: Int32Array.from([1]),
+      events: Int32Array.from([0, 4, 0, 5, 0, 6, 0, 5, 0, 6, 0, 5, 0, 8, 0, -1]),
+      partial: false,
+    };
+    const m = stepsFor(main, trace, { program: false, lang: "cpp" });
+    expect(m.ok).toBe(true);
+    if (!m.ok) return;
+    expect(m.total).toBe(9);
+    expect(m.values).toBe("none");
+    expect(m.lineCountsAt(m.total - 1)).toEqual(new Map([[4, 1], [5, 3], [6, 2], [8, 1]]));
+    // A constexpr function ran untraced: said in C's words, not Python's generators.
+    expect(stepsFor(sq, trace, { program: false, lang: "cpp" })).toEqual({ ok: false, reason: "untraced-c" });
+    expect(NO_STEPS_WORDS["untraced-c"]).not.toMatch(/generator/i);
   });
 
   test("connector counts at any step: the steps' own connectors so far, the chart's counts at the end", async () => {

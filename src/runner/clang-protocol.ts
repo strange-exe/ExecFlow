@@ -21,7 +21,19 @@ export type ToCompiler =
       /** Compiled in this order (entry first). */
       units: BuildUnit[];
       options: BuildOptions;
+      /**
+       * "Run with steps" (never set for a normal Run): the entry unit (units[0]) is compiled from
+       * its rewrite (cpp-steps-rewrite.ts), uncached; the other units as for Run. The build's
+       * diagnostics are not shown: the plain build before it gave the user's.
+       */
+      steps?: true;
     };
+
+/** What the page needs of a build with steps: the rewritten file's functions and its line count. */
+export interface BuiltSteps {
+  codes: { name: string; line: number; untraced?: boolean }[];
+  lines: number;
+}
 
 export type UnitState = "cached" | "ok" | "failed";
 
@@ -51,6 +63,10 @@ export type FromCompiler =
       internalError?: string;
       /** The compiler's memory grew past its budget (or it crashed): the page replaces it. */
       recycle: boolean;
+      /** A build with steps that worked: what the trace host and the page need. */
+      steps?: BuiltSteps;
+      /** A build with steps that didn't: why (for a bug report; the program runs plain). */
+      stepsError?: string;
     };
 
 export type ToProgram = {
@@ -66,6 +82,12 @@ export type ToProgram = {
   args: string[];
   /** The program folder's files, paths relative to that folder. */
   files: { path: string; text: string }[];
+  /**
+   * A run with steps (cpp-steps-trace.ts): the trace host's limits, and the buffer it writes the
+   * events into (shared, so the page reads it even after terminate(); null without cross-origin
+   * isolation: the worker then sends its own buffer back with "done").
+   */
+  steps?: { buffer: SharedArrayBuffer | null; codes: number; untraced: number[]; lines: number };
 };
 
 export type FromProgram =
@@ -83,4 +105,6 @@ export type FromProgram =
       ms: number;
       /** Files the program created or changed (relative to its folder), at most 21 of at most 1 MiB. */
       written: { path: string; bytes: Uint8Array }[];
+      /** A run with steps without a shared buffer: the trace host's own buffer (transferred). */
+      steps?: ArrayBuffer;
     };

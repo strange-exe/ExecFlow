@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { EditorManager } from "./editor-manager";
 import { BASE, fileExtensions } from "./extensions";
 import { headlessHost, type EditorHost } from "./host";
-import { countText, RUN_NOW_CLASS, runCountColumn, runStep, runStepExtension, setRunStep, type CountMarker } from "./run-step";
+import { countText, RUN_NOW_CLASS, runCountColumn, runCountColumnOnRequest, runStep, runStepExtension, setRunStep, type CountMarker } from "./run-step";
 
 const DOC = "total = 0\nfor n in range(1, 7):\n    if n % 2 == 0:\n        total += n\nprint(total)\n";
 
@@ -125,12 +125,15 @@ describe("run step marks in the code", () => {
     expect(mgr.showRunStep("nope", null, false)).toBe(false);
   });
 
-  it("the count column belongs to Python files only (C and C++ have no steps)", () => {
-    const has = (path: string) => [fileExtensions(path)].flat(9).includes(runCountColumn);
-    expect(has("a.py")).toBe(true);
-    expect(has("a.c")).toBe(false);
-    expect(has("a.cpp")).toBe(false);
-    expect(has("notes.txt")).toBe(false);
+  it("Python files hold a count column from the start; C and C++ get one with no spacer (steps only on request)", () => {
+    const has = (path: string, column: typeof runCountColumn) => [fileExtensions(path)].flat(9).includes(column);
+    expect(has("a.py", runCountColumn)).toBe(true);
+    expect(has("a.c", runCountColumn)).toBe(false);
+    expect(has("a.cpp", runCountColumn)).toBe(false);
+    expect(has("a.c", runCountColumnOnRequest)).toBe(true);
+    expect(has("a.cpp", runCountColumnOnRequest)).toBe(true);
+    expect(has("a.py", runCountColumnOnRequest)).toBe(false);
+    expect(has("notes.txt", runCountColumn) || has("notes.txt", runCountColumnOnRequest)).toBe(false);
   });
 
   it("clearing a file that has no marks dispatches nothing (an edit already cleared them)", () => {

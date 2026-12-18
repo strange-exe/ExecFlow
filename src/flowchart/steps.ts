@@ -1,4 +1,5 @@
-// Stepping through a run (the step-through view's data): a traced Python run of one chart's code
+// Stepping through a run (the step-through view's data): a traced Python run, or a C/C++ "Run with
+// steps" (C and C++ runs are traced only on request, and record no variable values), of one chart's code
 // (the program's top level, or the function picked) as numbered steps. Step 0 is the run at Start,
 // before anything ran; each later step is one event of the chart's calls in the run's order (a line
 // about to run, or a call returning or ending by an exception), with the box it is at, the
@@ -15,16 +16,25 @@ import type { RunTrace } from "../core/types";
 import type { FlowChart } from "./model";
 import { codesFor, ranUntraced, replay } from "./trace";
 
-/** Why a chart has no steps: C or C++ (no trace yet), no traced run, a function the run didn't call, a generator. */
-export type NoSteps = "language" | "no-run" | "not-called" | "untraced";
+/**
+ * Why a chart has no steps: a language without step-through, no traced run, a function the run
+ * didn't call, a generator; for C and C++, no run with steps yet ("on-request": the view offers
+ * Run with steps), or a function that ran untraced (constexpr, or code the rewrite can't follow).
+ */
+export type NoSteps = "language" | "no-run" | "not-called" | "untraced" | "on-request" | "untraced-c";
 
 /** What the view says when there are no steps. */
 export const NO_STEPS_WORDS: Record<NoSteps, string> = {
-  language: "Step-through is for Python for now.",
+  language: "Step-through is for Python, C and C++.",
   "no-run": "Run the program to step through it.",
   "not-called": "This function wasn't called in the last run.",
   untraced: "Generators and coroutines can't be stepped through yet.",
+  "on-request": "Runs the program again and records each step, so it can be slower.",
+  "untraced-c": "This function ran without steps: constexpr functions and function try blocks can't be stepped through.",
 };
+
+/** The variables row of a C or C++ run with steps, which records lines only (no values). */
+export const C_VALUES_NOTE = "Variable values are shown for Python only, for now.";
 
 /** start: step 0; line: a line about to run; return: the call returned; raise: it ended by an exception. */
 export type StepKind = "start" | "line" | "return" | "raise";
@@ -78,10 +88,11 @@ const VAR_CHECK = 64;
 
 /** The steps of `trace` on `chart` (`program`: the chart is the file's top level), or why there are none. */
 export function stepsFor(chart: FlowChart, trace: RunTrace | null | undefined, opts: { program: boolean; lang: string }): StepsResult {
-  if (opts.lang !== "python") return { ok: false, reason: "language" };
-  if (!trace) return { ok: false, reason: "no-run" };
+  const c = opts.lang === "c" || opts.lang === "cpp";
+  if (opts.lang !== "python" && !c) return { ok: false, reason: "language" };
+  if (!trace) return { ok: false, reason: c ? "on-request" : "no-run" };
   const codes = codesFor(chart, trace, opts.program);
-  if (!codes.size) return { ok: false, reason: ranUntraced(chart, trace, opts.program) ? "untraced" : "not-called" };
+  if (!codes.size) return { ok: false, reason: ranUntraced(chart, trace, opts.program) ? (c ? "untraced-c" : "untraced") : "not-called" };
   return build(chart, trace, codes);
 }
 

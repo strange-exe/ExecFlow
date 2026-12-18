@@ -1,10 +1,13 @@
 // The run trace on a chart (feature F1, Flow Board's signature): how many times the last run went
-// along each connector. The Python runner records line events (core/types.ts RunTrace); this maps
-// them onto one chart, in the page, so any function picked later can show its part of the run.
+// along each connector. The Python runner records line events (core/types.ts RunTrace), and so does
+// a C or C++ run with steps (runner/cpp-steps-rewrite.ts); this maps them onto one chart, in the
+// page, so any function picked later can show its part of the run.
 //
 // Each call of the chart's code is replayed on its own. A line event names the line the run moved
 // to, so it is one of the chart's boxes (the first box on that line: the leftmost statement runs
-// first); the connectors between the box before and that box are the path the run took. Boxes the
+// first; or, when the run can't reach that one, the first it can: a C for header has its init,
+// test and update on one line, and a jump back reaches the test through the update); the
+// connectors between the box before and that box are the path the run took. Boxes the
 // run passes without a line event of their own are those sharing a line with the box before or the
 // one after (`if x: y = 1`, `for i in r: total += i`), so a step may pass through them. A line event
 // for the same line twice in a row is a jump back to it (a loop written on one line). When two
@@ -180,6 +183,33 @@ export function replay(chart: FlowChart, trace: RunTrace, codes: Set<number>, vi
     }
     return s;
   }
+  /**
+   * A move to line `now`: to its first box, or, when the run can't get there from `from` (no path
+   * through the two lines' boxes), to the first box on that line it can reach. A C for header has
+   * the init, the test and the update on one line, and a jump back reaches the test through the
+   * update, never the init (C/C++ steps, runner/cpp-steps-rewrite.ts). Kept per key, target included.
+   */
+  const targets = new Map<number, number>();
+  function moveTo(from: number, before: number | null, now: number, on: readonly number[]): { s: Step0; to: number } {
+    const key = (from * LINES + (before ?? 0)) * LINES + now;
+    const known = targets.get(key);
+    if (known !== undefined) return { s: memo[0].get(key)!, to: known };
+    let to = on[0];
+    let s = settle(paths(from, to, new Set([before, now].flatMap(nodesOn))));
+    if (!s.edges.length && !s.unsure.length) {
+      for (const other of on.slice(1)) {
+        const t = settle(paths(from, other, new Set([before, now].flatMap(nodesOn))));
+        if (t.edges.length || t.unsure.length) {
+          to = other;
+          s = t;
+          break;
+        }
+      }
+    }
+    memo[0].set(key, s);
+    targets.set(key, to);
+    return { s, to };
+  }
   // Each call replayed on its own: where it is (box, last line seen) and the last raw line.
   interface Call {
     at: number;
@@ -235,8 +265,7 @@ export function replay(chart: FlowChart, trace: RunTrace, codes: Set<number>, vi
       move(c, null);
       continue;
     }
-    const to = on[0];
-    const s = step(0, c.at, to, c.line, line);
+    const { s, to } = moveTo(c.at, c.line, line, on);
     c.at = to;
     c.line = line;
     move(c, s);

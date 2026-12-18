@@ -14,6 +14,7 @@ import { escapeHtml, licencesListHtml, licencesText, summaryLine, type LicenceEn
 import { loadGuideData } from "./src/pages/load.ts";
 import { expandGuide, type GuideData } from "./src/pages/render.ts";
 import { GUIDE_ROUTES } from "./src/pages/routes.ts";
+import { workerSharedChunk } from "./src/workers/worker-chunks.ts";
 
 const pyodideVersion: string = JSON.parse(readFileSync("node_modules/pyodide/package.json", "utf8")).version;
 /** Pyodide's folder under /pyodide/: version plus Python's memory cap (scripts/copy-pyodide.mjs builds it). */
@@ -500,10 +501,18 @@ export default defineConfig(({ mode }) => ({
   preview: { headers: {} },
   // Workers have their own plugin list: the flowchart worker is where web-tree-sitter lives.
   // Workers drop console.* and debugger like the page (their libraries log: web-tree-sitter, memfs).
+  // Code a worker shares with a chunk it imports later (the compiler worker's "Run with steps"
+  // rewrite) goes in a chunk of its own (src/workers/worker-chunks.ts says why: WebKit).
   worker: {
     format: "es",
     plugins: () => [flowchartRuntimeUrl(), collectPackages()],
-    rolldownOptions: { output: { ...workerNames, minify: { compress: { dropConsole: true, dropDebugger: true } } } },
+    rolldownOptions: {
+      output: {
+        ...workerNames,
+        codeSplitting: { groups: [{ name: workerSharedChunk(), debugName: "worker-shared" }] },
+        minify: { compress: { dropConsole: true, dropDebugger: true } },
+      },
+    },
   },
   build: {
     // No source maps in production: DevTools can't rebuild the src/ tree. Nothing secret lives in the client.

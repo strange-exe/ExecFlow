@@ -59,6 +59,8 @@ export interface UnitArgs {
   id: string;
   pch: string | null;
   mount?: string;
+  /** A run with steps only: the step prelude's path, given with -include (cpp-steps-rewrite.ts). */
+  prelude?: string;
 }
 
 export function unitArgs(a: UnitArgs): string[] {
@@ -72,6 +74,7 @@ export function unitArgs(a: UnitArgs): string[] {
     // -iquote, not -I: a user's time.h or string.h must not hijack the library's own <...> includes.
     "-iquote", quoteDir(a.root, a.mount),
     ...(a.pch && !c ? ["-include-pch", a.pch] : []),
+    ...(a.prelude ? ["-include", a.prelude] : []),
     "-dependency-file", `/d/${a.id}.d`, "-MT", "obj",
     "-o", `/o/${a.id}.o`,
     "-x", c ? "c" : "c++",
