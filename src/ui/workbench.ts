@@ -46,7 +46,6 @@ import type { ChartHost, FlowchartView } from "./flowchart-view";
 import type { ChecksHost, ChecksView, LastRun } from "./checks-view";
 import type { ConsoleHost, ConsoleView } from "./console-view";
 import type { SplitView } from "./split-view";
-import { splitBlocked } from "./split-size";
 import { casesPathFor, MAX_CASE_TEXT } from "../core/cases-path";
 import { noteRun } from "../flowchart/last-run";
 import type { RunRecord } from "./print-run";
@@ -2168,21 +2167,16 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     splitButton.setAttribute("aria-pressed", String(splitView !== null));
     splitButton.title = splitView ? "Close the split editor" : "Split the editor: two panes side by side";
   }
-  /** Why the editor can't split now, or null. */
-  function splitWhy(): string | null {
-    if (!developerTools(settings.get())) return "The split editor is part of the Developer profile (Settings).";
-    if (!manager || editors.activeId === null) return "Open a file to split the editor.";
-    return splitBlocked(L.narrow(), L.editorHost.clientWidth);
-  }
   function openSplit() {
     if (splitView) return manager?.host.focus();
-    const why = splitWhy();
-    if (why) return notice.show(why, { tone: "info" });
+    if (!developerTools(settings.get()) || editors.activeId === null) return;
     splitChunk ??= import("./split-view");
     splitChunk.then(
       (m) => {
-        // Checked again once the chunk is here: the window, the profile or the file may have changed.
-        if (splitView || splitWhy() || !manager) return;
+        // Checked once the chunk is here (the room two panes need is the chunk's: split-size.ts).
+        if (splitView || !manager || !developerTools(settings.get()) || editors.activeId === null) return;
+        const why = m.splitBlocked(L.narrow(), L.editorHost.clientWidth);
+        if (why) return notice.show(why, { tone: "info" });
         const mgr = manager;
         splitView = m.openSplitView({
           host: L.editorHost,

@@ -1,5 +1,5 @@
 // The split editor's sizes (Developer profile): the room two panes need, and the divider's bounds.
-// Kept apart from the split chunk (split-view.ts): the workbench asks before it loads it.
+// Part of the split chunk (split-view.ts re-exports splitBlocked), so a first visit never loads it.
 
 /**
  * A pane narrower than this shows too little code beside its gutters to be worth having (about 26

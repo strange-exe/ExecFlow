@@ -13,6 +13,8 @@ import { viewHost } from "../editor/host";
 import { SplitPane } from "../editor/split-pane";
 import { h } from "./dom";
 import { paneBounds, PANE_MIN, splitColumns } from "./split-size";
+
+export { splitBlocked } from "./split-size";
 import { createSplitter } from "./splitter";
 
 export interface SplitDeps {
