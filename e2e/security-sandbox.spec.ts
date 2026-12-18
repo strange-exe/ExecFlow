@@ -212,6 +212,56 @@ test("a program that tries to forge a 'done' can't outlive the run: Stop and the
   expect(second.output).toContain("second ran");
 });
 
+test("a program can't send its own worker a message: a forged 'init' doesn't replace the input channel, and input() still asks the page", async ({ page }) => {
+  await openApp(page);
+  // The worker acts on "message" events. A program that builds one and dispatches it on the worker's
+  // own global would be speaking as the page: here it hands the worker an input channel of its own
+  // (4 bytes, too small to use), so input() would fail instead of asking the person.
+  const code = [
+    "import js",
+    "def dispatch(ev):",
+    "    errors = []",
+    "    for how in ('self', 'target', 'reflect'):",
+    "        try:",
+    "            if how == 'self':",
+    "                js.self.dispatchEvent(ev)",
+    "            elif how == 'target':",
+    "                js.Reflect.apply(js.EventTarget.prototype.dispatchEvent, js.globalThis, js.Array.of(ev))",
+    "            else:",
+    "                js.Reflect.apply(js.EventTarget.prototype.dispatchEvent, None, js.Array.of(ev))",
+    "            return how",
+    "        except Exception as e:",
+    "            errors.append(how + ': ' + str(e))",
+    "    return 'blocked'",
+    "try:",
+    "    data = js.Object.new()",
+    "    js.Reflect.set(data, 'type', 'init')",
+    "    js.Reflect.set(data, 'input', js.SharedArrayBuffer.new(4))",
+    "    js.Reflect.set(data, 'interrupt', None)",
+    "    js.Reflect.set(data, 'packages', js.Array.new())",
+    "    js.Reflect.set(data, 'verifyRuntime', False)",
+    "    init = js.Object.new()",
+    "    js.Reflect.set(init, 'data', data)",
+    "    print('forge:', dispatch(js.MessageEvent.new('message', init)))",
+    "except Exception as e:",
+    "    print('forge: failed', type(e).__name__)",
+    "name = input('name? ')",
+    "print('got', name)",
+  ].join("\n");
+  await importFiles(page, [{ name: "selfmsg.py", text: code }]);
+  await openFromTree(page, "selfmsg.py");
+  await page.locator("#run-button").click();
+  await expect(page.locator("#app")).toHaveAttribute("data-run", "waiting", { timeout: 60_000 });
+  await page.locator("#live-input-field").fill("Ada");
+  await page.locator("#live-input-field").press("Enter");
+  await expect(page.locator("#receipt")).toHaveAttribute("data-status", "ok", { timeout: 30_000 });
+  await expect(page.locator("#console")).toContainText("got Ada");
+  // The worker is still the page's: the next run starts and ends as usual.
+  const second = await runProbe(page, "after.py", "print('second ran')\n", { timeout: 30_000 });
+  expect(second.status, second.output).toBe("ok");
+  expect(second.output).toContain("second ran");
+});
+
 test("a program that clears or replaces the worker's message handler doesn't stall the next run", async ({ page }) => {
   await openApp(page);
   // Python's js.globalThis is a proxy, so js.self.onmessage = ... and setattr(js, ...) reach the
