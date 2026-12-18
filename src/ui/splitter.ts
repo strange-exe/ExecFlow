@@ -3,7 +3,7 @@
 // (Shift for big steps), Home/End, Enter to restore the default, and pointer dragging. Dragging is
 // never the only pointer way: the workbench offers buttons that call set() (WCAG 2.2 SC 2.5.7,
 // Maximise panel and the file list's Wider / Narrower menu items). Sizes are kept on this device
-// (localStorage "codeeditor:layout").
+// (localStorage "codeeditor:layout"; the split editor's ratio for the tab's session only).
 import { h } from "./dom";
 
 export const LAYOUT_KEY = "codeeditor:layout";
@@ -13,7 +13,8 @@ export interface SplitterOptions {
   orientation: "vertical" | "horizontal";
   label: string;
   controls: string;
-  min: number;
+  /** A function is a least size that follows the region (the split editor's panes, in percent). */
+  min: number | (() => number);
   max: () => number;
   /**
    * The default size. A function is a default that follows the window (the boards' equal split):
@@ -32,6 +33,8 @@ export interface SplitterOptions {
   /** Units shown to assistive technology. */
   unit: string;
   key: string;
+  /** Kept for this tab's session only (sessionStorage), not on the device. */
+  session?: boolean;
   /** Turns a pointer position into a value. */
   fromPointer(e: PointerEvent): number;
   apply(value: number): void;
@@ -39,9 +42,12 @@ export interface SplitterOptions {
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-function readLayout(): Record<string, number> {
+/** Where sizes are kept: on this device, or (a splitter with `session`) for this tab's session only. */
+const store = (session?: boolean) => (session ? sessionStorage : localStorage);
+
+function readLayout(session?: boolean): Record<string, number> {
   try {
-    const data = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as unknown;
+    const data = JSON.parse(store(session).getItem(LAYOUT_KEY) ?? "{}") as unknown;
     return typeof data === "object" && data !== null ? (data as Record<string, number>) : {};
   } catch {
     return {};
@@ -49,12 +55,12 @@ function readLayout(): Record<string, number> {
 }
 
 /** Stores a size (a number), or forgets it (null: the default applies again). */
-function writeLayout(key: string, value: number | null): void {
+function writeLayout(key: string, value: number | null, session?: boolean): void {
   try {
-    const next: Record<string, number> = { ...readLayout() };
+    const next: Record<string, number> = { ...readLayout(session) };
     if (value === null) delete next[key];
     else next[key] = Math.round(value);
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+    store(session).setItem(LAYOUT_KEY, JSON.stringify(next));
   } catch {
     // storage blocked: the size lasts for this visit
   }
@@ -91,8 +97,9 @@ export interface Splitter {
  * phone-wide window used to overwrite a 248 px file list with its 200 px for good). A user's
  * choice (a key, a drag, a button) becomes the wanted size as far as the window allows it then.
  */
-export function sizeModel(o: { min: number; max: () => number; wanted: number | (() => number) }) {
-  const fit = (v: number) => clamp(Math.round(v), o.min, Math.max(o.min, o.max()));
+export function sizeModel(o: { min: number | (() => number); max: () => number; wanted: number | (() => number) }) {
+  const least = () => (typeof o.min === "function" ? o.min() : o.min);
+  const fit = (v: number) => clamp(Math.round(v), least(), Math.max(least(), o.max()));
   const start = o.wanted;
   // Null: no size chosen, so the default (a function of the window) is wanted.
   let chosen: number | null = typeof start === "number" ? Math.round(start) : null;
@@ -128,9 +135,9 @@ export function createSplitter(o: SplitterOptions): Splitter {
     "aria-orientation": o.orientation,
     "aria-label": o.label,
     "aria-controls": o.controls,
-    "aria-valuemin": o.min,
   });
-  const saved = readLayout()[o.key];
+  const least = () => Math.round(typeof o.min === "function" ? o.min() : o.min);
+  const saved = readLayout(o.session)[o.key];
   const size = sizeModel({ min: o.min, max: o.max, wanted: typeof saved === "number" && Number.isFinite(saved) ? saved : o.initial });
   const initial = () => Math.round(typeof o.initial === "function" ? o.initial() : o.initial);
   let value = size.value;
@@ -138,8 +145,9 @@ export function createSplitter(o: SplitterOptions): Splitter {
   /** Applies the wanted size as far as the window allows it now. */
   function show() {
     value = size.value;
+    element.setAttribute("aria-valuemin", String(least()));
     element.setAttribute("aria-valuenow", String(value));
-    element.setAttribute("aria-valuemax", String(Math.round(Math.max(o.min, o.max()))));
+    element.setAttribute("aria-valuemax", String(Math.round(Math.max(least(), o.max()))));
     element.setAttribute("aria-valuetext", `${value} ${o.unit}`);
     o.apply(value);
   }
@@ -147,7 +155,7 @@ export function createSplitter(o: SplitterOptions): Splitter {
   function set(next: number, save = true) {
     size.set(next);
     show();
-    if (save) writeLayout(o.key, size.wanted);
+    if (save) writeLayout(o.key, size.wanted, o.session);
   }
 
   /** Enter and a double-click: the default size (one that follows the window is not stored). */
@@ -155,7 +163,7 @@ export function createSplitter(o: SplitterOptions): Splitter {
     if (typeof o.initial !== "function") return set(o.initial);
     size.reset();
     show();
-    writeLayout(o.key, null);
+    writeLayout(o.key, null, o.session);
   }
 
   element.addEventListener("keydown", (e) => {
@@ -168,7 +176,7 @@ export function createSplitter(o: SplitterOptions): Splitter {
     const fwd = after ? toStart : toEnd;
     if (e.key === back) set(value - o.step * big);
     else if (e.key === fwd) set(value + o.step * big);
-    else if (e.key === "Home") set(o.min);
+    else if (e.key === "Home") set(least());
     else if (e.key === "End") set(o.max());
     else if (e.key === "Enter") restore();
     else return;
@@ -200,7 +208,9 @@ export function createSplitter(o: SplitterOptions): Splitter {
     get value() {
       return value;
     },
-    min: o.min,
+    get min() {
+      return least();
+    },
     max: o.max,
     get initial() {
       return initial();

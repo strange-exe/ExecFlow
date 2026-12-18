@@ -9,7 +9,7 @@
 // files that aren't open are kept as the tool reported them and applied when the file opens.
 
 import { diagnosticCount, type Diagnostic } from "@codemirror/lint";
-import { EditorState, type Extension, type StateCommand, type StateEffect, type Text, type Transaction, type TransactionSpec } from "@codemirror/state";
+import { EditorSelection, EditorState, type Extension, type StateCommand, type StateEffect, type Text, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
 import { cmSeverity, currentDiagnostics, diagnosticMessage, mergeSource, sourceLabel, toCm, type Severity } from "./diagnostics";
@@ -97,6 +97,24 @@ export interface BuildTicket {
   readonly sources: readonly WorkspaceFile[];
 }
 
+/**
+ * The split editor's other pane (split-pane.ts, a chunk of its own). The editor itself is always the
+ * focused pane's host (EditorManager.host): the other pane shows a file without owning its state, so
+ * it is told about every change to that file, and its own transactions come to it here.
+ */
+export interface PaneWatcher {
+  /** Whether the other pane shows this file (it is then never dropped to save memory). */
+  shows(id: FileId): boolean;
+  /** These transactions moved the file's state on (typing, apply(), undo), whether it is active or not. */
+  changed(id: FileId, trs: readonly Transaction[]): void;
+  /** The file got a new state with no transaction (replaceContent), or closed (null). */
+  reset(id: FileId, state: EditorState | null): void;
+  /** The lock or the preferences changed. */
+  configChanged(): void;
+  /** Transactions of a host that isn't the editor (the other pane's own view). */
+  side(host: EditorHost, trs: readonly Transaction[], commit: () => void): void;
+}
+
 /** One row of the app's Problems list (the lint panel shows only the active file). */
 export interface Problem {
   /** The open file it is in; null for a closed file or a problem with the whole program. */
@@ -165,7 +183,12 @@ function compareProblems(a: Problem, b: Problem): number {
 }
 
 export class EditorManager {
-  readonly host: EditorHost;
+  /** The view the active file is shown and edited in (with the split editor, the focused pane's). */
+  get host(): EditorHost {
+    return this.primary;
+  }
+  private primary: EditorHost;
+  private watcher: PaneWatcher | null = null;
   private readonly hooks: EditorHooks;
   private readonly handlers: Extension;
   /**
@@ -215,7 +238,7 @@ export class EditorManager {
     ];
     const factory = options.host ?? (options.parent ? viewHost(options.parent) : null);
     if (!factory) throw new Error("EditorManager needs a parent element or a host");
-    this.host = factory(this.placeholder(), (trs, commit) => this.onTransactions(trs, commit));
+    this.primary = this.createHost(factory, this.placeholder());
     // In the browser the suggestion code (a chunk of its own) starts loading with the editor, not
     // with the first file shown: the editor is fetched early when the pointer heads for the file
     // list, and a returning user's open tab is read from storage meanwhile (completion-loader.ts).
@@ -274,6 +297,69 @@ export class EditorManager {
 
   getPrefs(): EditorPrefs {
     return { ...this.prefs };
+  }
+
+  // ------------------------------------------------------------------ the split editor's panes
+
+  /**
+   * A view for a pane (the first is the manager's own). Its transactions go to the editor while it
+   * is the editor (host), and to the watcher (or straight in) while it isn't.
+   */
+  createHost(factory: HostFactory, state: EditorState): EditorHost {
+    const host: EditorHost = factory(state, (trs, commit) =>
+      host === this.primary ? this.onTransactions(trs, commit) : this.watcher ? this.watcher.side(host, trs, commit) : commit(),
+    );
+    return host;
+  }
+
+  /** The other pane, or none. */
+  watch(watcher: PaneWatcher | null): void {
+    this.watcher = watcher;
+  }
+
+  /** What a pane showing `id` needs in its readOnlyConf and prefsConf. */
+  paneConfig(id: FileId): { readOnly: Extension; prefs: Extension } {
+    return { readOnly: this.isReadOnly(id) ? READ_ONLY : WRITABLE, prefs: this.prefsExt };
+  }
+
+  /**
+   * Makes `next` the editor, showing file `id` with its own state (history and all). With `at`
+   * "pane", the selection and scroll are the ones `next` shows now (a pane that had the file and
+   * gets the focus); with "file", the file's own (closing the split). Returns the host that was the
+   * editor (the caller turns it into the other pane), or null when it can't now.
+   */
+  swapHost(next: EditorHost, id: FileId | null, at: "pane" | "file"): EditorHost | null {
+    if (next === this.primary || this.depth > 0) return null;
+    const old = this.primary;
+    if (id === null) {
+      // No file is shown (the last one closed): the empty placeholder moves.
+      this.stashActive();
+      this.active = null;
+      this.primary = next;
+      this.showPlaceholder();
+      return old;
+    }
+    const s = this.sessions.get(id);
+    if (!s) return null;
+    const paneSelection = next.state.selection;
+    const paneScroll = next.scrollSnapshot();
+    const changed = this.active !== s;
+    this.stashActive();
+    this.primary = next;
+    let state = this.reconciled(s.state, s);
+    if (at === "pane") {
+      const len = state.doc.length;
+      state = state.update({ selection: EditorSelection.create(paneSelection.ranges.map((r) => EditorSelection.range(Math.min(r.anchor, len), Math.min(r.head, len))), paneSelection.mainIndex) }).state;
+    }
+    const scroll = at === "pane" ? paneScroll : s.scroll;
+    s.scroll = null;
+    s.lastUsed = ++this.clock;
+    next.setState(state);
+    this.active = s;
+    if (scroll) next.dispatch(state.update({ effects: scroll }));
+    if (changed) this.hooks.onActiveChange?.(id);
+    else this.hooks.onSelectionChange?.(id, next.state);
+    return old;
   }
 
   // ------------------------------------------------------------------ files
@@ -345,6 +431,7 @@ export class EditorManager {
       if (next != null && this.sessions.has(next)) this.activate(next);
       else this.showPlaceholder();
     }
+    this.watcher?.reset(id, null);
     if (had) this.hooks.onDiagnosticsChange?.();
     return { closed: true, dirty };
   }
@@ -409,6 +496,7 @@ export class EditorManager {
     } else {
       s.state = next;
     }
+    this.watcher?.reset(id, this.stateOf(s));
     if (had) this.hooks.onDiagnosticsChange?.();
     return true;
   }
@@ -645,6 +733,7 @@ export class EditorManager {
   }
 
   destroy(): void {
+    this.watcher = null;
     this.host.destroy();
     this.sessions.clear();
     this.active = null;
@@ -739,6 +828,7 @@ export class EditorManager {
     const state = this.host.state;
     const effects = this.reconcileEffects(state, this.active);
     if (effects.length) this.host.dispatch(state.update({ effects }));
+    this.watcher?.configChanged();
   }
 
   private stashActive(): void {
@@ -766,6 +856,7 @@ export class EditorManager {
       this.depth--;
     }
     if (mine && this.active === s && trs.some((tr) => tr.selection !== undefined || tr.docChanged)) this.hooks.onSelectionChange?.(s.id, this.host.state);
+    if (mine && this.watcher?.shows(s.id)) this.watcher.changed(s.id, trs);
     if (!mine || !trs.some((tr) => tr.docChanged) || this.sessions.get(s.id) !== s) return;
     for (const tr of trs) if (tr.docChanged) for (const tracker of trackers) tracker.add(tr.changes);
     this.afterDocChange(s, trs[0].startState, this.host.state);
@@ -774,6 +865,7 @@ export class EditorManager {
   private commitInactive(s: Session, tr: Transaction): void {
     if (tr.startState !== s.state) throw new RangeError("The transaction doesn't start from the file's current state");
     s.state = tr.state;
+    if (this.watcher?.shows(s.id)) this.watcher.changed(s.id, [tr]);
     if (!tr.docChanged) return;
     for (const tracker of s.trackers) tracker.add(tr.changes);
     if (s.scroll) s.scroll = s.scroll.map(tr.changes) ?? null;
@@ -845,7 +937,7 @@ export class EditorManager {
     while (this.sessions.size > this.maxSessions) {
       let victim: Session | null = null;
       for (const s of this.sessions.values()) {
-        if (s === this.active || s.id === keep || !s.state.doc.eq(s.savedDoc)) continue;
+        if (s === this.active || s.id === keep || this.watcher?.shows(s.id) || !s.state.doc.eq(s.savedDoc)) continue;
         if (!victim || s.lastUsed < victim.lastUsed) victim = s;
       }
       if (!victim) return;

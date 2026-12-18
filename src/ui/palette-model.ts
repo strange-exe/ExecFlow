@@ -126,6 +126,11 @@ export interface PaletteApi {
   board(): { chartShown: boolean; beside: boolean; focus: boolean } | null;
   /** The browser's full screen: whether it is on (null: this browser can't, e.g. iPhone Safari). */
   fullScreen(): { on: boolean } | null;
+  /**
+   * The split editor (Developer profile, a file open, 900 px and wider; null hides its commands):
+   * whether it is open now.
+   */
+  split?(): { open: boolean } | null;
   readonly act: {
     run(): void;
     /** C and C++: run the open file again, traced ("Run with steps"). */
@@ -172,6 +177,10 @@ export interface PaletteApi {
     toggleBeside(): void;
     toggleFocus(): void;
     toggleFullScreen(): void;
+    /** The split editor: open it (it says why when the code area is too narrow), close it, move the focus across. */
+    split?(): void;
+    closeSplit?(): void;
+    otherPane?(): void;
   };
 }
 
@@ -317,6 +326,12 @@ export function buildCommands(api: PaletteApi): PaletteCommand[] {
     add("output-place", "View", board.beside ? "Put the output below the code" : "Put the output beside the code", () => api.act.toggleBeside(), undefined, "console terminal side by side split layout");
     add("focus-code", "View", board.focus ? "Leave focus code" : "Focus code", () => api.act.toggleFocus(), k.focusCode, "zen distraction free maximise editor hide");
   }
+  // The split editor (Developer profile only: api.split is null otherwise, and below 900 px).
+  const split = api.split?.();
+  if (split?.open) {
+    add("close-split", "View", "Close split", () => api.act.closeSplit?.(), undefined, "split editor single pane unsplit");
+    add("split-focus", "View", "Move focus to the other side", () => api.act.otherPane?.(), undefined, "split editor pane switch other");
+  } else if (split) add("split", "View", "Split editor", () => api.act.split?.(), undefined, "side by side two panes columns compare");
   // The browser's own full screen: another thing than focus code, and a command of its own.
   const full = api.fullScreen();
   if (full) add("full-screen", "View", full.on ? "Exit full screen" : "Full screen", () => api.act.toggleFullScreen(), undefined, "browser window fullscreen maximise");

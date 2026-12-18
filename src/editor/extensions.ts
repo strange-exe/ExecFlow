@@ -383,7 +383,11 @@ export const footCover: Extension = EditorView.scrollMargins.of((view) => {
   return cover > 0 ? { bottom: cover } : null;
 });
 
-export const BASE: Extension = [
+/**
+ * Everything but the undo history: the split editor's other pane (split-pane.ts) is built from this,
+ * so one file has one history, kept by the pane that has the focus (BASE).
+ */
+export const VIEW_BASE: Extension = [
   Prec.highest(keymap.of([...APP_KEYS])),
   footCover,
   Prec.highest(keymap.of([ESCAPE_KEY, ENTER_KEY])),
@@ -395,7 +399,6 @@ export const BASE: Extension = [
   lintGutter({ markerFilter: withoutCallSites }),
   highlightActiveLineGutter(),
   highlightSpecialChars({ addSpecialChars: EXTRA_SPECIALS }),
-  history(),
   drawSelection(),
   // The selection's bands, line by line (selection-layer.ts; drawSelection's own layer is hidden).
   selectionLayer,
@@ -437,3 +440,5 @@ export const BASE: Extension = [
     if (update.docChanged) notifyDocChanged(update.state);
   }),
 ];
+
+export const BASE: Extension = [VIEW_BASE, history()];

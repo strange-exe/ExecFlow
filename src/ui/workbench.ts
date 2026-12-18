@@ -45,6 +45,8 @@ import { onLinkFragment, type LinkFragment } from "./link-fragment";
 import type { ChartHost, FlowchartView } from "./flowchart-view";
 import type { ChecksHost, ChecksView, LastRun } from "./checks-view";
 import type { ConsoleHost, ConsoleView } from "./console-view";
+import type { SplitController } from "./split-view";
+import { createSplitter } from "./splitter";
 import { casesPathFor, MAX_CASE_TEXT } from "../core/cases-path";
 import { noteRun } from "../flowchart/last-run";
 import type { RunRecord } from "./print-run";
@@ -92,7 +94,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   // nothing open and so no Run, the Shortcuts button beside the notice).
   const isShown = (el: HTMLElement) => el.getClientRects().length > 0;
   const notice = createNotice({
-    returnFocus: () => (manager && editors.activeId ? L.editorHost.querySelector<HTMLElement>(".cm-content") : null) ?? (isShown(L.runButton) ? L.runButton : L.status.shortcuts),
+    // The editor's own code (with the split editor, the pane that is the editor).
+    returnFocus: () => (manager && editors.activeId ? manager.view?.contentDOM : null) ?? (isShown(L.runButton) ? L.runButton : L.status.shortcuts),
   });
   L.noticeHost.append(notice.element);
   const announcer = createAnnouncer();
@@ -214,6 +217,15 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   let editors: Editors = idle;
   let manager: EditorManager | null = null;
   let loadingEditor: Promise<EditorManager> | null = null;
+  /** The split editor's controller, once its chunk is here (Developer profile; split-view.ts). */
+  let splitCtl: SplitController | null = null;
+  /** Split in the code board's head (Developer profile, with a file open). */
+  const splitButton = h(
+    "button",
+    { type: "button", class: "board-tool split-toggle", id: "split-toggle", "aria-pressed": "false", title: "Split the editor: two panes side by side", hidden: true },
+    icon("square-split-horizontal"),
+    h("span", { class: "board-tool-label" }, "Split"),
+  );
   /** The Flowchart view, a lazy chunk loaded when its tab or phone view first opens (see chartHost). */
   let chartView: FlowchartView | null = null;
   /**
@@ -261,6 +273,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
             },
             onDirtyChange(id, dirty) {
               tabs.setDirty(id, dirty);
+              splitCtl?.refresh();
               // Phones have no tab strip: the top bar's file name says it too.
               if (id === editors.activeId) L.setCrumb(fileOf(id)?.path ?? null, dirty);
             },
@@ -778,6 +791,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     // Below 900 px there is no tab strip: the drawer's tree marks the files open in a tab.
     tree.setOpenFiles(L.narrow() ? new Set(open.map((f) => f.path)) : new Set());
     renderJump();
+    // The split editor's heads name each pane's file (a rename, the editor moving).
+    splitCtl?.refresh();
   }
   L.onNarrowChange(() => renderTabs());
 
@@ -857,6 +872,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     checksView?.refresh();
     // The run strip's count names a line of the open file.
     scheduleProblems();
+    splitButton.hidden = !developerTools(settings.get()) || editors.activeId === null;
   }
 
   // ---------------------------------------------------------------- creating, renaming, deleting
@@ -2141,6 +2157,42 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     if (!developerTools(now)) consoleView?.close();
   });
 
+  // ---------------------------------------------------------------- the split editor (Developer profile)
+  // Two panes side by side (split-view.ts, a lazy chunk a Learner never fetches): the palette's
+  // "Split editor", "Close split" and "Move focus to the other side", and Split in the code board's
+  // head from 1100 px. The pane with the focus is the editor, so "the open file" is its file.
+  // The controller (opening, closing, the notices and the button's state) is the chunk's too.
+  L.shareButton.parentElement?.querySelector("#focus-code")?.before(splitButton);
+  let splitChunk: Promise<SplitController> | null = null;
+  const splitAllowed = () => developerTools(settings.get()) && editors.activeId !== null;
+  function withSplit(run: (c: SplitController) => void) {
+    splitChunk ??= import("./split-view").then((m) =>
+      (splitCtl = m.createSplitController({
+        host: L.editorHost,
+        button: splitButton,
+        manager: () => manager,
+        allowed: splitAllowed,
+        narrow: L.narrow,
+        nameOf,
+        info: (text) => notice.show(text, { tone: "info" }),
+        say: (text) => announcer.say(text),
+        onNarrowChange: L.onNarrowChange,
+        createSplitter,
+      })),
+    );
+    splitChunk.then(run, (e: unknown) => {
+      splitChunk = null;
+      notice.show(`The split editor couldn't open: ${errorText(e)}`);
+    });
+  }
+  splitButton.addEventListener("click", () => withSplit((c) => (c.isOpen ? c.close() : c.open())));
+  splitButton.hidden = !splitAllowed();
+  settings.onChange((now, before) => {
+    if (developerTools(now) === developerTools(before)) return;
+    if (!developerTools(now)) splitCtl?.close();
+    splitButton.hidden = !splitAllowed();
+  });
+
   /** The file list's width in steps, from the More file actions menu (no dragging needed). Only
    * where the list is a column with a splitter: not on a phone, and not from 1100 px, where it is
    * the fixed-width Files popover (Flow Board S2). */
@@ -2658,6 +2710,8 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     widthItems,
     board: () => (L.chartOnBoard() ? { chartShown: !L.board.chartHidden() && !L.board.focusMode(), beside: L.board.besideShown(), focus: L.board.focusMode() } : null),
     fullScreen: () => (fullScreenAvailable() ? { on: document.fullscreenElement !== null } : null),
+    // The split editor: Developer profile, a file open, and not on a phone-wide window.
+    split: () => (splitAllowed() && manager !== null && !L.narrow() ? { open: splitCtl?.isOpen === true } : null),
     act: {
       run: () => void run(),
       runSteps: () => void run({ steps: true }),
@@ -2728,6 +2782,9 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       toggleBeside: () => L.board.setBeside(!L.board.besideShown()),
       toggleFocus: toggleFocusCode,
       toggleFullScreen,
+      split: () => withSplit((c) => c.open()),
+      closeSplit: () => splitCtl?.close(),
+      otherPane: () => withSplit((c) => c.focusOther()),
     },
   };
   /** Opens the palette on `mode`; focus goes back to what had it (or to the top bar's Search). */
