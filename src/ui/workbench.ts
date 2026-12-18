@@ -44,6 +44,7 @@ import type { CodeLinkDeps } from "./code-link-dialog";
 import { onLinkFragment, type LinkFragment } from "./link-fragment";
 import type { ChartHost, FlowchartView } from "./flowchart-view";
 import type { ChecksHost, ChecksView, LastRun } from "./checks-view";
+import type { ConsoleHost, ConsoleView } from "./console-view";
 import { casesPathFor, MAX_CASE_TEXT } from "../core/cases-path";
 import { noteRun } from "../flowchart/last-run";
 import type { RunRecord } from "./print-run";
@@ -2078,6 +2079,68 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     if (e.ws === ws && e.paths.length && e.reason !== "sha" && e.reason !== "ui") checksView?.changed(e.paths);
   });
 
+  // ---------------------------------------------------------------- the Python console
+  // Developer profile only (src/ui/console-view.ts): a lazy chunk, loaded the first time its tab
+  // opens. Its interpreter is its own worker, so Run and the editor's checks never see its names.
+  const consoleHost: ConsoleHost = {
+    pythonFile: () => {
+      const path = fileOf(editors.activeId)?.path ?? null;
+      return path && detectLanguage(path)?.id === "python" ? path : null;
+    },
+    runFiles: async (path) => {
+      try {
+        await saves.flushAll();
+        const files = await store.loadRunFiles(ws, "");
+        // The code as it stands in the editor, as Run takes it.
+        const byPath = new Map(files.map((f) => [f.path, f]));
+        for (const f of open) {
+          const text = editors.has(f.id) ? editors.text(f.id) : null;
+          if (text !== null && (byPath.has(f.path) || f.path === path)) byPath.set(f.path, { path: f.path, text });
+        }
+        return [...byPath.values()];
+      } catch (e) {
+        return `Couldn't read the files: ${storageMessage(e)}`;
+      }
+    },
+    limits: () => ({ ...runLimits(settings.get()), seconds: settings.get().timeLimitS }),
+  };
+  let consoleView: ConsoleView | null = null;
+  let loadingConsole: Promise<ConsoleView> | null = null;
+  function ensureConsole(): Promise<ConsoleView> {
+    loadingConsole ??= import("./console-view").then(
+      ({ createConsoleView }) => {
+        consoleView = createConsoleView(consoleHost);
+        L.consolePanel.replaceChildren(consoleView.element);
+        return consoleView;
+      },
+      (e: unknown) => {
+        L.consolePanel.replaceChildren(h("p", { class: "panel-empty", role: "status" }, "Couldn't load the console. Check the connection, then reload the page."));
+        loadingConsole = null;
+        throw e;
+      },
+    );
+    return loadingConsole;
+  }
+  L.onPanelTabChange((tab) => {
+    if (tab !== "console") return;
+    if (consoleView) consoleView.refresh();
+    else void ensureConsole().catch(() => {});
+  });
+  /** The palette's "Open the Python console": its tab (the whole console on phones), the caret in its input. */
+  function openPythonConsole() {
+    if (!developerTools(settings.get())) return;
+    if (L.narrow()) L.showView("console");
+    L.showPanelTab("console");
+    void ensureConsole().then((view) => view.focus(), () => {});
+  }
+  L.setConsoleTab(developerTools(settings.get()));
+  settings.onChange((now, before) => {
+    if (developerTools(now) === developerTools(before)) return;
+    L.setConsoleTab(developerTools(now));
+    // A Learner has no console: its session ends (its names go with it).
+    if (!developerTools(now)) consoleView?.close();
+  });
+
   /** The file list's width in steps, from the More file actions menu (no dragging needed). Only
    * where the list is a column with a splitter: not on a phone, and not from 1100 px, where it is
    * the fixed-width Files popover (Flow Board S2). */
@@ -2656,6 +2719,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
       },
       restartPython,
       clearOutput: () => output.clear(),
+      pythonConsole: openPythonConsole,
       toggleChart: () => {
         const shown = !L.board.chartHidden() && !L.board.focusMode();
         L.board.setChartHidden(shown);

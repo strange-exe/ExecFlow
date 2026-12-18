@@ -24,7 +24,7 @@ import { GRACE_MS, RunClock, START_ATTEMPTS } from "./run-clock";
 import { checkTrace } from "./run-trace";
 
 export type PythonState = "idle" | "booting" | "ready" | "running" | "failed";
-type StopReason = "timeout" | "stopped" | "output-limit";
+export type StopReason = "timeout" | "stopped" | "output-limit";
 
 /** Python's memory cap, from the runtime folder's name ("314.0.7-heap512"). */
 const HEAP_MB = Number(/-heap(\d+)$/.exec(__PYODIDE_DIR__)?.[1] ?? 0);
@@ -63,23 +63,25 @@ export class PythonRunner {
   /** The last start failed because the runtime isn't on this device and the device is offline. */
   needsOnline = false;
   /** With needsOnline: false when this browser keeps nothing, so every start downloads. */
-  private kept = true;
+  protected kept = true;
 
   private listeners = new Set<(state: PythonState) => void>();
-  private worker: Worker | null = null;
-  private interrupt: SharedArrayBuffer | null = null;
-  private input: SharedArrayBuffer | null = null;
-  private ready: Promise<void> = Promise.resolve();
-  private generation = 0;
+  // Protected (not private) for the Python console (python-console.ts), which drives a worker of
+  // its own the same way: the same start-up, interrupt and input channel.
+  protected worker: Worker | null = null;
+  protected interrupt: SharedArrayBuffer | null = null;
+  protected input: SharedArrayBuffer | null = null;
+  protected ready: Promise<void> = Promise.resolve();
+  protected generation = 0;
   /** Packages the current (or starting) worker loads. */
-  private packages: string[] = [];
+  protected packages: string[] = [];
   /** What this build can load, as reported by a worker before any user code ran. */
-  private available: string[] = [];
+  protected available: string[] = [];
   /** A start of this page succeeded, so the runtime on this device was re-checked (ToPython init). */
   private runtimeVerified = false;
   /** Packages that failed to load, and why. */
-  private unavailable = new Map<string, string>();
-  private active: { stop: (why: StopReason) => void; provideInput?: (text: string | null) => void } | null = null;
+  protected unavailable = new Map<string, string>();
+  protected active: { stop: (why: StopReason) => void; provideInput?: (text: string | null) => void } | null = null;
   private checks = new Map<number, { path: WsPath; resolve: (d: ToolDiagnostic[] | null) => void; timer: ReturnType<typeof setTimeout> }>();
   private latestCheck = new Map<WsPath, number>();
   private checkSeq = 0;
@@ -93,7 +95,8 @@ export class PythonRunner {
   /** The current start's download, as its worker reports it (null when not starting). */
   private download: { loaded: number; total: number; done: boolean; since: number } | null = null;
 
-  constructor(private readonly createWorker: () => Worker) {}
+  /** `consoleMode`: the worker also sets up an interactive session (ToPython init `console`). */
+  constructor(private readonly createWorker: () => Worker, private readonly consoleMode = false) {}
 
   /**
    * The start-up download worth showing: bytes so far and in all (total 0: not known), once the
@@ -119,7 +122,7 @@ export class PythonRunner {
    * showing (downloadShown), and "Starting Python" again once every byte is in. Returns the
    * function that stops following.
    */
-  private followStart(hooks: RunHooks): () => void {
+  protected followStart(hooks: RunHooks): () => void {
     let shown = false;
     const update = () => {
       if (this.state !== "booting") return;
@@ -140,7 +143,7 @@ export class PythonRunner {
     return () => this.listeners.delete(fn);
   }
 
-  private setState(state: PythonState) {
+  protected setState(state: PythonState) {
     this.state = state;
     for (const fn of this.listeners) fn(state);
   }
@@ -173,7 +176,7 @@ export class PythonRunner {
 
   // ---------------------------------------------------------------- start-up
 
-  private boot() {
+  protected boot() {
     const gen = ++this.generation;
     this.download = { loaded: 0, total: 0, done: false, since: performance.now() };
     this.needsOnline = false;
@@ -256,12 +259,12 @@ export class PythonRunner {
       worker.addEventListener("message", onMessage);
       worker.addEventListener("error", onError);
     });
-    worker.postMessage({ type: "init", interrupt, input, packages, verifyRuntime: !this.runtimeVerified } satisfies ToPython);
+    worker.postMessage({ type: "init", interrupt, input, packages, verifyRuntime: !this.runtimeVerified, ...(this.consoleMode ? { console: true } : {}) } satisfies ToPython);
     return started;
   }
 
   /** Replaces the worker (after a hard kill, a MemoryError, or with a new package set). */
-  private recycle() {
+  protected recycle() {
     this.worker?.terminate();
     this.worker = null;
     this.ranIn = null;
@@ -270,7 +273,7 @@ export class PythonRunner {
   }
 
   /** Waits for the runtime, unless the run is cancelled first. */
-  private whenReady(cancelled: Promise<"cancelled">): Promise<"ready" | "failed" | "cancelled"> {
+  protected whenReady(cancelled: Promise<"cancelled">): Promise<"ready" | "failed" | "cancelled"> {
     return Promise.race([this.ready.then(() => "ready" as const, () => "failed" as const), cancelled]);
   }
 
@@ -502,7 +505,9 @@ export class PythonRunner {
 
 // ---------------------------------------------------------------- the app's Python runtime
 
-const python = new PythonRunner(() => new Worker(new URL("../workers/python.worker.ts", import.meta.url), { type: "module" }));
+/** A new Python worker (one interpreter); the console (python-console.ts) starts its own the same way. */
+export const createPythonWorker = (): Worker => new Worker(new URL("../workers/python.worker.ts", import.meta.url), { type: "module" });
+const python = new PythonRunner(createPythonWorker);
 
 /** Runs a Python program; see RunRequest/RunResult in core/types.ts. Throws if one is already running. */
 export const run = (req: RunRequest, hooks: RunHooks): Promise<RunResult> => python.run(req, hooks);

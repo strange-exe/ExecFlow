@@ -165,6 +165,8 @@ export interface PaletteApi {
     history(opener: HTMLElement): void;
     restartPython(): void;
     clearOutput(): void;
+    /** The Python console (Developer profile): its tab, with the caret in its input. */
+    pythonConsole(): void;
     /** Hides or shows the chart board; puts the output beside or below the code; focus code on or off. */
     toggleChart(): void;
     toggleBeside(): void;
@@ -250,6 +252,8 @@ export function buildCommands(api: PaletteApi): PaletteCommand[] {
   // Restart Python waits for the run to end, as its button does (disabled while running).
   if (api.python() && !api.running()) add("restart-python", "Run", "Restart Python", () => api.act.restartPython(), undefined, "reset");
   add("clear-output", "Run", "Clear the output", () => api.act.clearOutput(), undefined, "console erase");
+  // Developer profile only (settings.ts developerTools): the interactive Python console.
+  if (developerTools(s)) add("python-console", "Run", "Open the Python console", () => api.act.pythonConsole(), undefined, "repl interactive shell interpreter");
 
   // Files: the file menu's actions (they explain a read-only tab themselves).
   add("new-file", "Files", "New file", () => api.act.newFile(), undefined, "create add");

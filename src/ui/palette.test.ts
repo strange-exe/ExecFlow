@@ -194,10 +194,25 @@ describe("the commands", () => {
     const list = buildCommands(developer(true, history));
     const command = list.find((c) => c.id === "history")!;
     expect(command).toMatchObject({ label: "History of this branch...", group: "GitHub" });
-    // Developer adds History and nothing else.
-    expect(ids(list).filter((id) => !learnerConnected.includes(id))).toEqual(["history"]);
+    // Developer adds History and, connected or not, the Python console (its own test below).
+    expect(ids(list).filter((id) => !learnerConnected.includes(id))).toEqual(["python-console", "history"]);
     command.run(OPENER);
     expect(history).toHaveBeenCalledWith(OPENER);
+  });
+
+  it("offers the Python console only to the Developer profile; a Learner's list is unchanged", () => {
+    const learner = ids(buildCommands(api()));
+    expect(learner).not.toContain("python-console");
+    const pythonConsole = vi.fn();
+    const a = api({ act: { pythonConsole } });
+    a.settings.update({ profile: "developer" });
+    const list = buildCommands(a);
+    const command = list.find((c) => c.id === "python-console")!;
+    expect(command).toMatchObject({ label: "Open the Python console", group: "Run" });
+    // Developer adds the console and nothing else (not connected, so no History either).
+    expect(ids(list).filter((id) => !learner.includes(id))).toEqual(["python-console"]);
+    command.run(OPENER);
+    expect(pythonConsole).toHaveBeenCalledTimes(1);
   });
 
   it("offers Connect or Sync now by the connection, and the settings toggles name what they will do", () => {
