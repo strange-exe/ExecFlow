@@ -357,8 +357,16 @@ more"), with title, author name and date; "Only commits that changed" narrows it
 commit to see the files it changed, and a file to compare its versions before and after the commit
 (side by side on a wide screen, one column on a narrow one; removed lines are marked `-`, or struck
 through in one column, and added lines `+`). "Compare (file) with the last synced version" compares the open file with the version the last
-sync left. History only reads: it never commits, restores or moves a branch, and it needs no new
-permission (Contents read is part of Read and write).
+sync left. History itself never commits or moves a branch, and it needs no new permission
+(Contents read is part of Read and write).
+
+"Restore this version" below a commit's comparison puts that version of the one file back on this
+computer (for a file the commit deleted, the version before it). It asks first, saying whether
+changes not synced yet would be replaced. It is an ordinary edit: one Undo in the editor takes it
+back, nothing is sent to GitHub then, and the next sync uploads it in its commit (with a conflict
+copy if GitHub changed the file meanwhile). A deleted, renamed or moved file is created again at
+its old path. Only the tab that edits the workspace restores, never while a sync runs, and only
+text versions whose bytes match GitHub's id for them; a version you have seen restores offline.
 
 - The comparison is worked out in the browser from the two versions; binary files, files over the
   editor's size limit and files with hidden text-direction characters aren't compared, and ExecFlow
