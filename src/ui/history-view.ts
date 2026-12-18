@@ -537,7 +537,11 @@ export function openHistory(deps: HistoryViewDeps): void {
     const what = h("p", { class: "history-restore-what", id: "history-restore-what" }, deleted ? `Puts ${name} back as it was just before this commit deleted it.` : `Puts ${name} back as it is in this commit.`);
     const button = h("button", { type: "button", class: "btn", id: "history-restore-button", "aria-describedby": "history-restore-what" }, deleted ? "Restore the version before this commit" : "Restore this version");
     const status = h("p", { class: "history-restore-status", id: "history-restore-status", role: "status" });
-    button.addEventListener("click", () => void restore(box, commit, file, status));
+    button.addEventListener("click", () => {
+      // WebKit doesn't focus a button on click: the confirmation gives the focus back to what had it.
+      button.focus();
+      void restore(box, commit, file, status);
+    });
     box.dataset.restore = "offered";
     box.replaceChildren(h("div", { class: "history-restore-row" }, button, what), status);
   }
