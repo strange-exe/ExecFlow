@@ -11,6 +11,7 @@ import { COLOR_VARS, HEX, isTokenValue, readablePalette, type ColorVar, type Pal
 import {
   BASE_TOKENS, baseOf, DEFAULT_OWN, expandBase, OPTIONAL_TOKENS, OWN, POCKET_THEMES, type BaseColors, type OwnPalette, type Scheme, type ThemeGroup,
 } from "./palettes";
+import { wipe, type Point } from "./wipe";
 
 export type { OwnPalette, Scheme };
 
@@ -266,30 +267,39 @@ export function paintFor(theme: Theme): Paint {
  * Slate's block in tokens.css ("electric-blue", "signal", "slate") or marks a palette theme
  * ("palette"), and is absent for Deep Field
  * (tokens.css :root); palette themes set every colour inline, each value checked first.
+ *
+ * `origin` is where the person acted (the control they used): given one, the new colours are
+ * revealed with a sweep from there (wipe.ts, for every theme alike). Without one (the first load,
+ * "match device" following the system) the page is painted at once. The choice is saved first, and
+ * the painting is idempotent, so the sweep's deferred paint can run more than once.
  */
-export function applyTheme(theme: Theme): void {
+export function applyTheme(theme: Theme, origin: Point | null = null): void {
   const root = document.documentElement;
   const paint = paintFor(theme);
-  for (const v of COLOR_VARS) root.style.removeProperty(`--${v}`);
-  root.dataset.theme = paint.scheme;
-  root.dataset.themeId = theme.id;
-  if (paint.palette === "deep-field") delete root.dataset.palette;
-  else root.dataset.palette = paint.palette;
-  if (paint.colors) for (const v of COLOR_VARS) if (isTokenValue(v, paint.colors[v])) root.style.setProperty(`--${v}`, paint.colors[v]);
-  // The browser's toolbar colour: per scheme for "match device", the theme's own chrome otherwise.
-  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
-    const scheme = meta.media.includes("dark") ? "dark" : "light";
-    const own = OWN[paint.palette === "palette" ? DEFAULT_OWN : paint.palette];
-    meta.content = paint.colors ? paint.colors.surface : own[paint.system ? scheme : paint.scheme].surface;
-  }
   storage.set(PAINT_KEY, JSON.stringify(paint));
+  const paintPage = () => {
+    for (const v of COLOR_VARS) root.style.removeProperty(`--${v}`);
+    root.dataset.theme = paint.scheme;
+    root.dataset.themeId = theme.id;
+    if (paint.palette === "deep-field") delete root.dataset.palette;
+    else root.dataset.palette = paint.palette;
+    if (paint.colors) for (const v of COLOR_VARS) if (isTokenValue(v, paint.colors[v])) root.style.setProperty(`--${v}`, paint.colors[v]);
+    // The browser's toolbar colour: per scheme for "match device", the theme's own chrome otherwise.
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      const scheme = meta.media.includes("dark") ? "dark" : "light";
+      const own = OWN[paint.palette === "palette" ? DEFAULT_OWN : paint.palette];
+      meta.content = paint.colors ? paint.colors.surface : own[paint.system ? scheme : paint.scheme].surface;
+    }
+  };
+  if (origin) wipe(paintPage, origin);
+  else paintPage();
 }
 
-export function chooseTheme(theme: Theme): void {
+export function chooseTheme(theme: Theme, origin: Point | null = null): void {
   storage.set(CHOSEN_KEY, theme.id);
   // Chosen in a build whose default is Electric Blue: never moved (storedThemeId, theme-boot.js).
   storage.set(DEFAULT_SEEN_KEY, DEFAULT_THEME_ID);
-  applyTheme(theme);
+  applyTheme(theme, origin);
 }
 
 /** Keeps "match device" in step with the system's light/dark setting. */

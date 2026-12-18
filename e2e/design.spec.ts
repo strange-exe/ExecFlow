@@ -282,7 +282,8 @@ test("a theme chosen in Settings applies at once, and is painted on the next loa
   await openThemePicker(page);
   await page.getByRole("radio", { name: "Dracula" }).check();
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(await bg()).toBe("rgb(40, 42, 54)"); // Dracula's editor background #282a36
+  // Applied without a reload. The theme wipe (theme-wipe.css) paints it in the frame after the press, so poll.
+  await expect.poll(bg).toBe("rgb(40, 42, 54)"); // Dracula's editor background #282a36
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.keyboard.press("Escape");
 
@@ -325,7 +326,7 @@ test("Slate stays a picker theme: chosen in Settings, painted before the app's c
   // The theme picker is Settings > Appearance since Workbench Pro S4.
   await openThemePicker(page);
   await page.getByRole("radio", { name: "ExecFlow Slate Dark" }).check();
-  expect(await bg()).toBe("rgb(14, 18, 23)"); // Slate's dark code ground #0e1217
+  await expect.poll(bg).toBe("rgb(14, 18, 23)"); // Slate's dark code ground #0e1217 (painted in the wipe's first frame)
   await expect(html).toHaveAttribute("data-palette", "slate");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await page.keyboard.press("Escape");

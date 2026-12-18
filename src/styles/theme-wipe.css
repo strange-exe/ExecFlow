@@ -1,0 +1,21 @@
+/* The theme wipe (src/theme/wipe.ts): the new theme is revealed by a circle growing from the control
+   that changed it. The browser holds a picture of the old page (::view-transition-old) under the
+   live new page (::view-transition-new); wipe.ts clips the new one with a Web Animation (clip-path,
+   400 ms: a page-level change, the project's own 120 ms is for a state change) and marks <html>
+   data-theme-wipe while it runs. Nothing here applies without that mark. Under reduced motion no
+   sweep is started; the rule below keeps the browser's default cross-fade from running if one ever
+   were. */
+
+/* The old page stays still under the sweep; the new page is drawn over it, not blended into it. */
+:root[data-theme-wipe]::view-transition-old(root),
+:root[data-theme-wipe]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-wipe]::view-transition-group(root),
+  :root[data-theme-wipe]::view-transition-image-pair(root) {
+    animation: none;
+  }
+}

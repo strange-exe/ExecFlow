@@ -22,6 +22,7 @@ import {
   activeScheme, allThemes, chooseTheme, chosenTheme, DEFAULT_THEME_ID, defaultTheme, deleteCustomTheme, MAX_THEME_BYTES, parseThemeFile,
   saveCustomTheme, themePalette, themeTemplate, type Theme,
 } from "./themes";
+import { centreOf, type Point } from "./wipe";
 
 /** The preview's colours: custom properties on the preview (app.css paints only var(--tile-*)). */
 const TILE_VARS: Record<string, ColorVar> = {
@@ -113,6 +114,13 @@ export function createThemePicker(options: { download(name: string, text: string
   const emptyText = h("p", null);
   const empty = h("div", { class: "theme-empty", hidden: true }, emptyText, clearSearch);
 
+  // Only a chosen theme sweeps (wipe.ts), never a hover: pointing at a variant redraws its preview
+  // alone. The sweep starts at the press that chose it, or at the centre of the control the keyboard
+  // used (an arrow key chooses at once, and a quick run of arrows sweeps once: wipe.ts RAPID_MS).
+  let pressed: { x: number; y: number; at: number } | null = null;
+  const originFor = (control: Element): Point =>
+    pressed && performance.now() - pressed.at < 1000 ? { x: pressed.x, y: pressed.y } : centreOf(control.getBoundingClientRect());
+
   let query = "";
   let filter: SchemeFilter = "all";
   let tiles: Tile[] = [];
@@ -165,7 +173,7 @@ export function createThemePicker(options: { download(name: string, text: string
       radio.checked = theme.id === current;
       radio.addEventListener("change", () => {
         if (!radio.checked) return;
-        chooseTheme(theme);
+        chooseTheme(theme, originFor(label));
         say("");
         refresh();
       });
@@ -187,8 +195,11 @@ export function createThemePicker(options: { download(name: string, text: string
     if (custom) {
       const remove = h("button", { type: "button", class: "btn ghost small", "aria-label": `Delete ${custom.name}` }, icon("trash"), "Delete");
       remove.addEventListener("click", () => {
+        // Asked before the delete: once the file's theme is gone, chosenTheme() answers the default
+        // for it, so the check after the delete never matched and the deleted theme stayed painted.
+        const wasChosen = chosenTheme().id === custom.id;
         deleteCustomTheme(custom.id);
-        if (chosenTheme().id === custom.id) chooseTheme(defaultTheme());
+        if (wasChosen) chooseTheme(defaultTheme(), originFor(remove));
         render();
         say(`Deleted "${custom.name}".`);
         (list.querySelector<HTMLInputElement>("input[name=theme]:checked") ?? search).focus();
@@ -298,7 +309,7 @@ export function createThemePicker(options: { download(name: string, text: string
     if (!parsed.ok) return say(parsed.error, "error");
     const saved = saveCustomTheme(parsed.theme);
     if (!saved.ok) return say(saved.error, "error");
-    chooseTheme(parsed.theme);
+    chooseTheme(parsed.theme, originFor(load));
     render();
     const n = parsed.adjusted.length;
     say(`Loaded "${parsed.theme.name}".${n ? ` ${n} colour${n === 1 ? " was" : "s were"} made easier to read (${parsed.adjusted.join(", ")}).` : ""}`);
@@ -317,8 +328,15 @@ export function createThemePicker(options: { download(name: string, text: string
   // The focus ring follows the keyboard: WebKit stops matching :focus-visible on a radio reached by
   // an arrow key (measured 2026-10-30, Playwright's WebKit, opened by mouse or by Enter alike), so
   // a key press marks the picker (data-keys, app.css) until the next press of a pointer.
-  panel.addEventListener("keydown", () => panel.setAttribute("data-keys", ""), true);
-  panel.addEventListener("pointerdown", () => panel.removeAttribute("data-keys"), true);
+  // The same two events tell the wipe where a change came from (originFor).
+  panel.addEventListener("keydown", () => {
+    pressed = null;
+    panel.setAttribute("data-keys", "");
+  }, true);
+  panel.addEventListener("pointerdown", (e) => {
+    pressed = { x: e.clientX, y: e.clientY, at: performance.now() };
+    panel.removeAttribute("data-keys");
+  }, true);
 
   const checked = () => list.querySelector<HTMLInputElement>("input[name=theme]:checked");
   return {

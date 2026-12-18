@@ -6,6 +6,7 @@
 import { CHANGELOG, type Kind, type Release } from "./changelog";
 import { COLOR_VARS } from "../theme/contrast";
 import { BUILT_IN, CHOSEN_KEY, DEFAULT_SEEN_KEY, DEFAULT_THEME_ID, isOldDefault, themePalette } from "../theme/themes";
+import { centreOf, wipe } from "../theme/wipe";
 import { initLivingGraph } from "./graph";
 import { applyScheme, otherScheme, type Scheme } from "./scheme";
 import { firstPreview, previewThemes, shortName } from "./theme-preview";
@@ -337,11 +338,17 @@ function schemeToggle(): void {
   const button = document.querySelector<HTMLButtonElement>("#lg-toggle");
   if (!button) return;
   const sync = () => button.setAttribute("aria-pressed", String(pageScheme() === "dark"));
-  button.addEventListener("click", () => {
-    applyScheme(otherScheme(pageScheme()));
-    sync();
-    shot();
-    document.dispatchEvent(new Event("lg-scheme"));
+  button.addEventListener("click", (e) => {
+    const next = otherScheme(pageScheme());
+    // The same sweep as the editor's theme picker (src/theme/wipe.ts), from the toggle. A keyboard
+    // press has no pointer: the sweep starts at the middle of the button.
+    const origin = e.detail > 0 ? { x: e.clientX, y: e.clientY } : centreOf(button.getBoundingClientRect());
+    wipe(() => {
+      applyScheme(next);
+      sync();
+      shot();
+      document.dispatchEvent(new Event("lg-scheme"));
+    }, origin);
   });
   sync();
   button.hidden = false;

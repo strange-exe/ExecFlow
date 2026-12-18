@@ -446,7 +446,7 @@ Then `npm run build` and `npm run dev:pages`, and open http://127.0.0.1:8788.
 | `server`, `functions/api/auth` | The sign-in relay: its logic and tests (`server/github-auth.ts`), and the four Cloudflare Pages Function routes that call it |
 | `src/editor` | CodeMirror 6 editor sessions, diagnostics and suggestions (`src/editor/data`: the generated library lists) |
 | `src/runner`, `src/workers` | The Python and C/C++ runtimes and their workers |
-| `src/ui`, `src/theme`, `src/styles` | The workbench, the colour themes, the styles |
+| `src/ui`, `src/theme`, `src/styles` | The workbench, the colour themes (a chosen theme is revealed by a short circular wipe from the control, where the browser has view transitions and motion is not reduced; otherwise it changes at once), the styles |
 | `src/flowchart` | The flowchart: the tree-sitter grammar pack and its download, the per-language readers, the engine, layout, drawing and export |
 | `src/about` | The About page (`about.html`), the release list (`changelog.ts`), What's new, and the three.js scene, whose chunks are cached only once /about is opened |
 
