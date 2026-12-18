@@ -37,8 +37,8 @@
 
 /* The divider: an 8 px target drawn as a 1 px line (the panes share one board), with a short grip
    at its middle as the boards' gutters have (app.css .center > .splitter). */
-.editor-host > .splitter { background: linear-gradient(var(--divider), var(--divider)) center / 1px 100% no-repeat; }
-.editor-host > .splitter:is(:hover, [data-dragging]) { background: linear-gradient(var(--border-strong), var(--border-strong)) center / 1px 100% no-repeat; }
+.editor-host > .splitter { box-sizing: border-box; padding-inline: 3.5px; background: var(--divider); background-clip: content-box; }
+.editor-host > .splitter:is(:hover, [data-dragging]) { background: var(--border-strong); background-clip: content-box; }
 .editor-host > .splitter::before { content: ""; position: absolute; inset: 0; margin: auto; width: 2px; height: var(--s6); border-radius: 1px; background: var(--border-strong); }
 .editor-host > .splitter:is(:hover, [data-dragging])::before { background: var(--text); }
 .editor-host > .splitter:focus-visible { outline: var(--ring); outline-offset: -2px; box-shadow: none; }
