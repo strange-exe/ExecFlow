@@ -71,6 +71,8 @@ describe("matchOwned", () => {
     expect(match("Atom One Dark Theme", "one-dark-pro")).toBe("one-dark-pro");
     expect(match("GitHub Theme")).toBe("github");
     expect(match("Horizon Theme")).toBe("horizon");
+    expect(match("Winter is Coming Theme")).toBe("winter-is-coming");
+    expect(match("Sonokai")).toBe("sonokai");
   });
 
   it("falls back to the extension's own name when the display name is missing", () => {
@@ -81,8 +83,8 @@ describe("matchOwned", () => {
     expect(match("Nordic Dark")).toBeNull();
     expect(match("Dark Modern Theme")).toBeNull();
     expect(match("Monokai Pro")).toBeNull();
-    expect(match("Winter is Coming")).toBeNull();
     expect(match("Nightfall")).toBeNull();
+    expect(match("Tomorrow Night Blue")).toBeNull();
     expect(match("Theme")).toBeNull();
     expect(match("")).toBeNull();
   });

@@ -574,7 +574,7 @@ ExecFlow bundles or downloads the following. Their licences apply to their parts
 | Pocket Run (same author) | MIT | The runtimes, theme engine and console were adapted from it |
 
 The colour themes in Settings use the published palettes of these themes, expanded onto
-ExecFlow's colours and adjusted where a colour pair would be hard to read. The table lists all 43
+ExecFlow's colours and adjusted where a colour pair would be hard to read. The table lists all 57
 palette themes; High contrast, like ExecFlow Signal (the default), ExecFlow Deep Field and ExecFlow
 Slate, is ExecFlow's own:
 
@@ -600,4 +600,10 @@ Slate, is ExecFlow's own:
 | Nightfox | [EdenEast/nightfox.nvim](https://github.com/EdenEast/nightfox.nvim) | MIT |
 | Horizon, Horizon Bright | [jolaleye/horizon-theme-vscode](https://github.com/jolaleye/horizon-theme-vscode) | MIT |
 | Material, Material Palenight, Material Ocean, Material Darker, Material Lighter | [kaicataldo/material.vim](https://github.com/kaicataldo/material.vim) (the Material Theme's palette) | MIT |
+| SynthWave '84 | [robb0wen/synthwave-vscode](https://github.com/robb0wen/synthwave-vscode) (`themes/synthwave-color-theme.json`, commit `ecfa2fe1`) | MIT, Copyright (c) 2019 Robb Owen |
+| Cobalt2 | [wesbos/cobalt2-vscode](https://github.com/wesbos/cobalt2-vscode) (`theme/cobalt2.json`, commit `c4e95743`) | MIT, Copyright (c) 2018 Wes Bos, Roberto Achar |
+| Winter is Coming Dark Blue, Winter is Coming Dark Black, Winter is Coming Light | [johnpapa/vscode-winteriscoming](https://github.com/johnpapa/vscode-winteriscoming) (`themes/WinterIsComing-*-color-theme.json`, v1.5.0, commit `26054783`) | MIT, Copyright (c) 2015-2017 JohnPapa.net, LLC |
+| Aura Dark, Aura Soft Dark | [daltonmenezes/aura-theme](https://github.com/daltonmenezes/aura-theme) (`packages/vscode/themes/aura-*-color-theme.json`, commit `20924aa0`) | MIT, Copyright (c) 2021 Dalton Menezes |
+| Andromeda | [EliverLara/Andromeda](https://github.com/EliverLara/Andromeda) (`themes/Andromeda-color-theme.json`, v1.10.0, commit `d1abb48c`) | MIT, Copyright (c) 2017 EliverLara (its `LICENSE.md` gives only an email address) |
+| Sonokai, Sonokai Atlantis, Sonokai Andromeda, Sonokai Shusia, Sonokai Maia, Sonokai Espresso | [sainnhe/sonokai](https://github.com/sainnhe/sonokai) (`autoload/sonokai.vim` and `colors/sonokai.vim`, commit `87b181cd`) | MIT, Copyright (c) 2020 sainnhe |
 | High contrast | ExecFlow (this repository) | MIT (`LICENSE`) |

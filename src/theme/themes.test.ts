@@ -115,12 +115,16 @@ describe("built-in themes", () => {
       // Owner, 2026-11-08 ("we are missing ... Horizon, Material"): material.vim's five and Horizon's two.
       material: "dark", "material-palenight": "dark", "material-ocean": "dark", "material-darker": "dark", "material-lighter": "light",
       horizon: "dark", "horizon-bright": "light",
+      // 2026-12-18 (found with scripts/find-themes.mjs; owner's brief: new popular themes): MIT repositories, palettes read at a pinned commit.
+      "synthwave-84": "dark", cobalt2: "dark", "winter-is-coming-dark-blue": "dark", "winter-is-coming-dark-black": "dark", "winter-is-coming-light": "light",
+      "aura-dark": "dark", "aura-soft-dark": "dark", andromeda: "dark",
+      sonokai: "dark", "sonokai-atlantis": "dark", "sonokai-andromeda": "dark", "sonokai-shusia": "dark", "sonokai-maia": "dark", "sonokai-espresso": "dark",
     } as const;
     for (const [id, scheme] of Object.entries(added)) expect(byId(id), id).toMatchObject({ scheme });
-    // Pocket Run's 21 (High contrast among them) and these 22; the README's theme table names the same 43.
-    expect(POCKET_THEMES).toHaveLength(43);
+    // Pocket Run's 21 (High contrast among them) and these 36; the README's theme table names the same 57.
+    expect(POCKET_THEMES).toHaveLength(57);
     const order = POCKET_THEMES.map((t) => t.id);
-    for (const [family, member] of [["tokyo-night", "tokyo-night-storm"], ["catppuccin-mocha", "catppuccin-macchiato"], ["rose-pine", "rose-pine-moon"], ["kanagawa", "kanagawa-dragon"], ["everforest-dark", "everforest-light"], ["ayu-mirage", "ayu-light"], ["material", "material-palenight"], ["material-darker", "material-lighter"], ["horizon", "horizon-bright"]]) {
+    for (const [family, member] of [["tokyo-night", "tokyo-night-storm"], ["catppuccin-mocha", "catppuccin-macchiato"], ["rose-pine", "rose-pine-moon"], ["kanagawa", "kanagawa-dragon"], ["everforest-dark", "everforest-light"], ["ayu-mirage", "ayu-light"], ["material", "material-palenight"], ["material-darker", "material-lighter"], ["horizon", "horizon-bright"], ["winter-is-coming-dark-blue", "winter-is-coming-dark-black"], ["winter-is-coming-dark-black", "winter-is-coming-light"], ["aura-dark", "aura-soft-dark"], ["sonokai", "sonokai-atlantis"], ["sonokai-atlantis", "sonokai-andromeda"], ["sonokai-andromeda", "sonokai-shusia"], ["sonokai-shusia", "sonokai-maia"], ["sonokai-maia", "sonokai-espresso"]]) {
       expect(order.indexOf(member), member).toBe(order.indexOf(family) + 1);
       expect(byId(member).group, member).toBe(byId(family).group);
     }

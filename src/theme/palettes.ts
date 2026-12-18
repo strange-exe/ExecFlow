@@ -46,6 +46,32 @@
 // Horizon's comments are translucent: #bbbbbb4d on #1c1e26 is #4c4d53 and #33333380 on #fdf0ed is
 // #989190; each also serves as the theme's secondary text, which has no colour of its own there.
 // Horizon's Run is its badge pink (#e95378, #e84a72) with dark text.
+// Added 2026-12-18 (found with scripts/find-themes.mjs, whose report listed the widely used ones; each
+// repository's own LICENSE read as MIT at the commit named, each palette read as text from the file
+// named at that same commit, nothing downloaded or run):
+//   SynthWave '84     robb0wen/synthwave-vscode ecfa2fe1 themes/synthwave-color-theme.json
+//   Cobalt2           wesbos/cobalt2-vscode c4e95743 theme/cobalt2.json
+//   Winter is Coming (Dark Blue, Dark Black, Light)  johnpapa/vscode-winteriscoming 26054783 (v1.5.0)
+//                     themes/WinterIsComing-dark-blue-, dark-, light-color-theme.json
+//   Aura Dark, Soft Dark  daltonmenezes/aura-theme 20924aa0 packages/vscode/themes/aura-dark-, aura-soft-dark-color-theme.json
+//   Andromeda         EliverLara/Andromeda d1abb48c (v1.10.0) themes/Andromeda-color-theme.json
+//   Sonokai (Default, Atlantis, Andromeda, Shusia, Maia, Espresso)  sainnhe/sonokai 87b181cd
+//                     autoload/sonokai.vim (the six palettes) and colors/sonokai.vim (which colour each group takes)
+// The VS Code themes take their colours from the theme JSON like this: paper the side bar, sheet the
+// editor, bar a raised widget or input ground, ink the editor text, rule a border, Run the button (badge
+// where the theme has no button colour), ok/err/warn the terminal green, error and yellow or the theme's
+// own warning colour, and the syntax colours from the TextMate scopes keyword, string, constant.numeric,
+// comment, entity.name.function, entity.name.type, variable and keyword.operator. Where a role has no
+// rule in the file the role keeps expandBase()'s default instead of a colour made up here. Sonokai takes
+// them from its Vim groups: Normal on its bg0, Keyword and Operator red, String yellow, Number purple,
+// Function green, Type blue, Identifier orange, Macro purple, Delimiter the text colour, the menu
+// selection (filled blue on bg0) as Run, the pop-up menu ground bg2 as the raised ground, VertSplit bg4.
+// Three picks where the source has a choice: Cobalt2's error is its terminal red #ff628c (its error
+// colour #a22929 is 1.75:1 on its blue); Synthwave's warning is its terminal yellow, as its
+// editor warning is the green of its strings; Winter is Coming Dark Black keeps the grey Run button the
+// theme gives it. Translucent source colours are stored as painted over the ground they are drawn on:
+// Andromeda's comment #a0a1a7cc and button #00e8c5cc over #23262e are #87888f and #07c1a7, and Winter is
+// Coming Light's side bar text #0d3464cc over #f3f3f3 is #3b5a81. Not added, and why, is in the commit message.
 // The format holds opaque colours only, so a source colour with an alpha byte is stored as it paints
 // over the ground its theme draws it on (over()): Ayu Light's border #6b7d8f1f on #fcfcfc is
 // #eaedef; Vesper's comment #8b8b8b94 on #101010 is #575757; Poimandres' raised layer #30334080 and
@@ -324,6 +350,20 @@ export const POCKET_THEMES: readonly PaletteTheme[] = [
   { id: "material-ocean", name: "Material Ocean", scheme: "dark", group: "more", base: { ...b("#0a0c12", "#0f111a", "#1f2233", "#8f93a2", "#464b5d", "#3b3f51", "#82aaff", "#0f111a", "#c3e88d", "#ff5370", "#ffcb6b", "#c792ea", "#c3e88d", "#f78c6c", "#464b5d", "#82aaff"), "syn-type": "#ffcb6b", "syn-operator": "#89ddff" } },
   { id: "material-darker", name: "Material Darker", scheme: "dark", group: "more", base: { ...b("#171717", "#212121", "#2c2c2c", "#eeffff", "#545454", "#424242", "#82aaff", "#212121", "#c3e88d", "#ff5370", "#ffcb6b", "#c792ea", "#c3e88d", "#f78c6c", "#545454", "#82aaff"), "syn-type": "#ffcb6b", "syn-operator": "#89ddff" } },
   { id: "material-lighter", name: "Material Lighter", scheme: "light", group: "more", base: { ...b("#ecf0f1", "#fafafa", "#ebf4f3", "#90a4ae", "#90a4ae", "#b0bec5", "#6182b8", "#fafafa", "#91b859", "#e53935", "#ffb62c", "#7c4dff", "#91b859", "#f76d47", "#90a4ae", "#6182b8"), "syn-type": "#ffb62c", "syn-operator": "#39adb5" } },
+  { id: "synthwave-84", name: "SynthWave '84", scheme: "dark", group: "more", base: { ...b("#241b2f", "#262335", "#2a2139", "#ffffff", "#848bbd", "#495495", "#614d85", "#ffffff", "#72f1b8", "#fe4450", "#f3e70f", "#fede5d", "#ff8b39", "#f97e72", "#848bbd", "#36f9f6"), "syn-type": "#fe4450", "syn-variable": "#ff7edb", "syn-operator": "#fede5d", "syn-macro": "#72f1b8", "syn-punctuation": "#b6b1b1" } },
+  { id: "cobalt2", name: "Cobalt2", scheme: "dark", group: "more", base: { ...b("#15232d", "#193549", "#1f4662", "#ffffff", "#aaaaaa", "#0d3a58", "#0088ff", "#ffffff", "#3ad900", "#ff628c", "#ffc600", "#ff9d00", "#a5ff90", "#ff628c", "#0088ff", "#ffc600"), "syn-type": "#ffc600", "syn-variable": "#e1efff", "syn-operator": "#ff9d00", "syn-macro": "#9effff", "syn-punctuation": "#e1efff" } },
+  { id: "winter-is-coming-dark-blue", name: "Winter is Coming Dark Blue", scheme: "dark", group: "more", base: { ...b("#011627", "#011627", "#0b2942", "#a7dbf7", "#7799bb", "#122d42", "#03648a", "#ffffff", "#22da6e", "#ef5350", "#ffca28", "#00bff9", "#bcf0c0", "#8dec95", "#999999", "#87aff4"), "syn-type": "#d29ffc", "syn-variable": "#a4ceee", "syn-operator": "#00bff9", "syn-punctuation": "#ffffff" } },
+  { id: "winter-is-coming-dark-black", name: "Winter is Coming Dark Black", scheme: "dark", group: "more", base: { ...b("#282822", "#282822", "#0b2942", "#a7dbf7", "#7799bb", "#122d42", "#4f4f4f", "#ffffff", "#22da6e", "#ef5350", "#ffca28", "#00bff9", "#bcf0c0", "#8dec95", "#999999", "#87aff4"), "syn-type": "#d29ffc", "syn-variable": "#a4ceee", "syn-operator": "#00bff9", "syn-punctuation": "#ffffff" } },
+  { id: "winter-is-coming-light", name: "Winter is Coming Light", scheme: "light", group: "more", base: { ...b("#f3f3f3", "#ffffff", "#dddddd", "#236ebf", "#3b5a81", "#e3e3e3", "#03648a", "#ffffff", "#08916a", "#ef5350", "#c5a332", "#0991b6", "#a44185", "#174781", "#357b42", "#b1108e"), "syn-type": "#0444ac", "syn-variable": "#2f86d2", "syn-operator": "#7b30d0", "syn-punctuation": "#3e3e3e" } },
+  { id: "aura-dark", name: "Aura Dark", scheme: "dark", group: "more", base: { ...b("#110f18", "#15141b", "#2e2b38", "#edecee", "#6d6d6d", "#2e2b38", "#61ffca", "#15141b", "#61ffca", "#ff6767", "#ffca85", "#a277ff", "#61ffca", "#61ffca", "#6d6d6d", "#ffca85"), "syn-type": "#82e2ff", "syn-variable": "#edecee", "syn-operator": "#a277ff", "syn-punctuation": "#f694ff" } },
+  { id: "aura-soft-dark", name: "Aura Soft Dark", scheme: "dark", group: "more", base: { ...b("#1c1b22", "#21202e", "#2e2b38", "#edecee", "#6d6d6d", "#2e2b38", "#61ffca", "#21202e", "#61ffca", "#ff6767", "#ffca85", "#a277ff", "#61ffca", "#61ffca", "#6d6d6d", "#ffca85"), "syn-type": "#82e2ff", "syn-variable": "#edecee", "syn-operator": "#a277ff", "syn-punctuation": "#f694ff" } },
+  { id: "andromeda", name: "Andromeda", scheme: "dark", group: "more", base: { ...b("#20232a", "#23262e", "#2b303b", "#d5ced9", "#999999", "#1b1d23", "#07c1a7", "#20232b", "#96e072", "#fc644d", "#ff9f2e", "#c74ded", "#96e072", "#f39c12", "#87888f", "#ffe66d"), "syn-type": "#ffe66d", "syn-variable": "#00e8c6", "syn-operator": "#ee5d43" } },
+  { id: "sonokai", name: "Sonokai", scheme: "dark", group: "more", base: { ...b("#222327", "#2c2e34", "#363944", "#e2e2e3", "#7f8490", "#414550", "#85d3f2", "#2c2e34", "#9ed072", "#fc5d7c", "#e7c664", "#fc5d7c", "#e7c664", "#b39df3", "#7f8490", "#9ed072"), "syn-type": "#76cce0", "syn-variable": "#f39660", "syn-operator": "#fc5d7c", "syn-macro": "#b39df3", "syn-punctuation": "#e2e2e3" } },
+  { id: "sonokai-atlantis", name: "Sonokai Atlantis", scheme: "dark", group: "more", base: { ...b("#24272e", "#2a2f38", "#373c4b", "#e1e3e4", "#828a9a", "#424b5b", "#7ad5f1", "#2a2f38", "#9dd274", "#ff6578", "#eacb64", "#ff6578", "#eacb64", "#ba9cf3", "#828a9a", "#9dd274"), "syn-type": "#72cce8", "syn-variable": "#f69c5e", "syn-operator": "#ff6578", "syn-macro": "#ba9cf3", "syn-punctuation": "#e1e3e4" } },
+  { id: "sonokai-andromeda", name: "Sonokai Andromeda", scheme: "dark", group: "more", base: { ...b("#252630", "#2b2d3a", "#363a4e", "#e1e3e4", "#7e8294", "#3f445b", "#77d5f0", "#2b2d3a", "#9ed06c", "#fb617e", "#edc763", "#fb617e", "#edc763", "#bb97ee", "#7e8294", "#9ed06c"), "syn-type": "#6dcae8", "syn-variable": "#f89860", "syn-operator": "#fb617e", "syn-macro": "#bb97ee", "syn-punctuation": "#e1e3e4" } },
+  { id: "sonokai-shusia", name: "Sonokai Shusia", scheme: "dark", group: "more", base: { ...b("#211f21", "#2d2a2e", "#3b383e", "#e3e1e4", "#848089", "#49464e", "#78dce8", "#2d2a2e", "#9ecd6f", "#f85e84", "#e5c463", "#f85e84", "#e5c463", "#ab9df2", "#848089", "#9ecd6f"), "syn-type": "#7accd7", "syn-variable": "#ef9062", "syn-operator": "#f85e84", "syn-macro": "#ab9df2", "syn-punctuation": "#e3e1e4" } },
+  { id: "sonokai-maia", name: "Sonokai Maia", scheme: "dark", group: "more", base: { ...b("#21282c", "#273136", "#353f46", "#e1e2e3", "#82878b", "#414b53", "#7cd5f1", "#273136", "#9cd57b", "#f76c7c", "#e3d367", "#f76c7c", "#e3d367", "#baa0f8", "#82878b", "#9cd57b"), "syn-type": "#78cee9", "syn-variable": "#f3a96a", "syn-operator": "#f76c7c", "syn-macro": "#baa0f8", "syn-punctuation": "#e1e2e3" } },
+  { id: "sonokai-espresso", name: "Sonokai Espresso", scheme: "dark", group: "more", base: { ...b("#242120", "#312c2b", "#413937", "#e4e3e1", "#90817b", "#4e433f", "#85dad2", "#312c2b", "#a6cd77", "#f86882", "#f0c66f", "#f86882", "#f0c66f", "#9fa0e1", "#90817b", "#a6cd77"), "syn-type": "#81d0c9", "syn-variable": "#f08d71", "syn-operator": "#f86882", "syn-macro": "#9fa0e1", "syn-punctuation": "#e4e3e1" } },
 ];
 
 /** "#rrggbb" plus an alpha byte, for the four band tokens that may be translucent. */
