@@ -55,6 +55,13 @@ and logs nothing, and syncing never goes through it.
   starts (import one in a used session and Restart console loads it, clearing the names). An input
   that ignores Stop for a second (a long `await`, a blocking call) restarts the console, and says so.
   History is kept only for the session.
+- Split editor (Settings > Profile > Developer, 900 px and wider): "Split editor" in the palette, or
+  Split in the code board's head, shows two panes side by side, the same file or two files. The pane
+  with the focus is the one being edited (its head says "Editing"): Run, Checks, Save as PDF,
+  History and the tabs act on its file. The same file on both sides stays in step with one undo
+  history. "Move focus to the other side" and "Close split" are in the palette; the divider moves
+  with the pointer or the arrow keys, and its position is kept for the tab's session. The split
+  closes by itself when the code area gets too narrow for two 260 px panes.
 - Works offline once it has been set up: a service worker keeps the app. It starts when Python has
   loaded, or a minute into the first visit, or when the C/C++ pack downloads. Python itself (about
   13.5 MB) downloads the first time a Python file is opened or run, not on every first visit, and
