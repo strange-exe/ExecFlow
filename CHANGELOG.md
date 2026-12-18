@@ -6,6 +6,14 @@ Every change to ExecFlow (CodeEditor before 0.16.0) that reached the site, newes
 
 This file is written from `src/about/changelog.ts` by `node scripts/write-changelog.mjs`: edit the data, not this file.
 
+## [0.37.1] - 2026-12-19
+
+A Python program can no longer send messages to its own runner
+
+### Fixed
+
+- A Python program could send a message to the part of ExecFlow that runs it, as if the page had sent it. It could make input() fail this way. Those messages are now ignored, so only the page can tell Python what to run.
+
 ## [0.37.0] - 2026-12-01
 
 Newer C++ words, numpy and pandas in suggestions, and no sync after a failed save

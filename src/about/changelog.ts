@@ -20,6 +20,14 @@ export interface Release {
 
 export const CHANGELOG: readonly Release[] = [
   {
+    version: "0.37.1",
+    date: "2026-12-19",
+    title: "A Python program can no longer send messages to its own runner",
+    items: [
+      { kind: "fixed", text: "A Python program could send a message to the part of ExecFlow that runs it, as if the page had sent it. It could make input() fail this way. Those messages are now ignored, so only the page can tell Python what to run." },
+    ],
+  },
+  {
     version: "0.37.0",
     date: "2026-12-01",
     title: "Newer C++ words, numpy and pandas in suggestions, and no sync after a failed save",
