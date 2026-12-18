@@ -16,6 +16,7 @@ import type { BootSource, FromPython, Stream, ToPython } from "../runner/protoco
 import { fromPythonJson } from "../runner/python-diagnostics";
 import { DownloadError, downloadRuntime, failureWords, missingFiles, PYTHON_CACHE, RUNTIME_FILES, serveFromCache, type CheckedFiles, type DownloadProgress } from "../runner/python-download";
 import { collectWritten, prepareRunFiles, writeWorkspace, type FsLike } from "../runner/python-files";
+import { CONSOLE_PY } from "../runner/python-console-helper";
 import { RUNNER_PY } from "../runner/python-helper";
 import { canonicalName, importIndex, missingPackages, packageClosure, PYTHON_PACKAGES, type LockFile } from "../runner/python-packages";
 import { readSnapshot as readStoredSnapshot, saveSnapshot as storeSnapshot, SNAPSHOT_CACHE } from "../runner/python-snapshot";
@@ -182,7 +183,12 @@ interface Runtime {
   trace: () => { toJs(): unknown; destroy(): void } | undefined;
   check: (path: string, text: string) => string;
   imports: (entry: string) => string;
+  /** A console worker's session (python-console-helper.ts); null in the runner's worker. */
+  console: { push: (source: string) => ConsoleReply; runFile: (entry: string, cwd: string) => ConsoleReply } | null;
 }
+
+/** A console input's answer: its JSON at once, or a future (a PyProxy) that resolves to it. */
+type ConsoleReply = string | (PromiseLike<unknown> & { destroy?: () => void });
 
 /** Cache Storage's runtime cache, or null where there is none (blocked) or it can't open. */
 async function runtimeCache(): Promise<Cache | null> {
@@ -218,7 +224,7 @@ async function fetchRuntime(base: string, verify: boolean): Promise<{ end(): voi
   return serveFromCache(self, cache, base, RUNTIME_FILES, checked);
 }
 
-async function boot(interrupt: SharedArrayBuffer | null, packages: string[], verifyRuntime: boolean): Promise<Runtime> {
+async function boot(interrupt: SharedArrayBuffer | null, packages: string[], verifyRuntime: boolean, consoleMode: boolean): Promise<Runtime> {
   // The runtime comes from our own origin, so the loader always matches the files it loads.
   const indexURL = `/pyodide/${__PYODIDE_DIR__}/`;
   const base = new URL(indexURL, self.location.origin).href;
@@ -249,10 +255,10 @@ async function boot(interrupt: SharedArrayBuffer | null, packages: string[], ver
   } finally {
     fetching.end();
   }
-  return setUp(py, source, interrupt, packages);
+  return setUp(py, source, interrupt, packages, consoleMode);
 }
 
-async function setUp(py: PyodideAPI, source: BootSource, interrupt: SharedArrayBuffer | null, packages: string[]): Promise<Runtime> {
+async function setUp(py: PyodideAPI, source: BootSource, interrupt: SharedArrayBuffer | null, packages: string[], consoleMode: boolean): Promise<Runtime> {
   // Output written while starting (package import warnings) is dropped, not shown in the first run.
   py.setStdout(writer("stdout"));
   py.setStderr(writer("stderr"));
@@ -291,11 +297,19 @@ async function setUp(py: PyodideAPI, source: BootSource, interrupt: SharedArrayB
   py.runPython(RUNNER_PY);
   const fn = (name: string) => py.globals.get(name);
   fn("__ce_configure")(JSON.stringify({ imports: Object.fromEntries(index) }));
+  // A console's session (the Developer profile's Python console) is set up here too, before the
+  // same lockdown: nothing typed in it runs before step 4.
+  let session: Runtime["console"] = null;
+  if (consoleMode) {
+    py.runPython(CONSOLE_PY);
+    fn("__cc_configure")();
+    session = { push: fn("__cc_push"), runFile: fn("__cc_run_file") };
+  }
   limitFileStorage(py);
   // Fail closed: never run user code with storage or network still reachable.
   const reachable = lockDown(self);
   if (reachable.length) throw new Error(`couldn't isolate Python from: ${reachable.join(", ")}`);
-  return { py, source, packageMs, available, index, run: fn("__ce_run"), trace: fn("__ce_trace"), check: fn("__ce_check"), imports: fn("__ce_imports") };
+  return { py, source, packageMs, available, index, run: fn("__ce_run"), trace: fn("__ce_trace"), check: fn("__ce_check"), imports: fn("__ce_imports"), console: session };
 }
 
 // ---------------------------------------------------------------- messages
@@ -422,6 +436,98 @@ function takeTrace(rt: Runtime): RunTrace | undefined {
   }
 }
 
+// ---------------------------------------------------------------- the console (console workers only)
+
+/**
+ * One console input: typed source, or a workspace file run in the session. The same conditions as
+ * run(): the file storage budget, live input through the input channel (nothing given up front),
+ * and output through the same writers. The answer is console-done.
+ */
+async function consoleInput(rt: Runtime, data: Extract<ToPython, { type: "console" | "console-file" }>) {
+  const { py } = rt;
+  const reply = (status: Extract<FromPython, { type: "console-done" }>["status"], recycle: boolean, packages?: string[]) => {
+    flush();
+    post({ type: "console-done", id: data.id, status, recycle: recycle || fsTotal > FS_KEEP, ...(packages ? { packages } : {}) });
+  };
+  if (!rt.console) return reply("error", true);
+  fsLimited = false;
+  if (data.type === "console-file") {
+    const prepared = prepareRunFiles(data.files, data.entry);
+    if (!prepared.ok) {
+      post({ type: "out", stream: "stderr", text: `${prepared.reason}\n` });
+      return reply("error", false);
+    }
+    try {
+      // The session's working directory is in the workspace, which is replaced: out of it first
+      // (__cc_run_file goes back in).
+      (py.FS as unknown as { chdir(path: string): void }).chdir("/");
+      writeWorkspace(py.FS as unknown as FsLike, prepared.files);
+    } catch (e) {
+      post({ type: "out", stream: "stderr", text: `The workspace couldn't be prepared: ${String(e)}\n` });
+      return reply("error", true);
+    }
+  }
+  // As run()'s reader, with nothing given up front: each read waits for a typed line.
+  let pending: Uint8Array = new Uint8Array(0);
+  let ended = !inputChannel;
+  py.setStdin({
+    read: (buffer: Uint8Array) => {
+      if (!pending.length && !ended) {
+        flush(); // the prompt (input("Name: ")) must be on screen before we wait
+        const line = waitForInput(inputChannel!, () => post({ type: "input-request" }));
+        if (!line && interruptFlag?.[0] === 2) py.checkInterrupt();
+        if (line) pending = line;
+        else ended = true;
+      }
+      const n = Math.min(buffer.length, pending.length);
+      buffer.set(pending.subarray(0, n));
+      pending = pending.subarray(n);
+      return n;
+    },
+  });
+  let raw: unknown = null;
+  let status: Extract<FromPython, { type: "console-done" }>["status"] = "error";
+  let recycle = false;
+  fsAdded = 0;
+  fsLimited = true;
+  try {
+    const answer = data.type === "console" ? rt.console.push(data.source) : rt.console.runFile(data.entry, data.cwd);
+    if (typeof answer === "string") raw = answer;
+    else {
+      try {
+        raw = await answer;
+      } finally {
+        try {
+          answer.destroy?.();
+        } catch {
+          // already released
+        }
+      }
+    }
+  } catch (e) {
+    // Only an interrupt or out-of-memory landing in our own steps can get here.
+    const type = (e as { type?: string }).type;
+    status = type === "KeyboardInterrupt" ? "interrupted" : type === "MemoryError" ? "oom" : "error";
+    recycle = type !== "KeyboardInterrupt";
+  } finally {
+    fsLimited = false;
+  }
+  if (typeof raw === "string") {
+    try {
+      const r = JSON.parse(raw) as { status?: unknown; recycle?: unknown; imports?: unknown };
+      if (r.status === "need-packages") {
+        const imports = Array.isArray(r.imports) ? r.imports.filter((s): s is string => typeof s === "string") : [];
+        return reply("need-packages", false, missingPackages(imports, rt.index, Object.keys(py.loadedPackages)));
+      }
+      if (typeof r.status === "string" && ["more", "ok", "error", "interrupted", "exit", "oom"].includes(r.status)) status = r.status as typeof status;
+      recycle = r.recycle === true || ["oom", "exit"].includes(status);
+    } catch {
+      recycle = true;
+    }
+  }
+  reply(status, recycle);
+}
+
 function check(rt: Runtime, data: Extract<ToPython, { type: "check" }>) {
   let raw: unknown = [];
   try {
@@ -440,7 +546,7 @@ self.addEventListener("message", async ({ data }: MessageEvent<ToPython>) => {
     const t0 = performance.now();
     inputChannel = data.input;
     // Fails safe: anything but an explicit false re-checks the runtime.
-    booting = boot(data.interrupt, data.packages, data.verifyRuntime !== false);
+    booting = boot(data.interrupt, data.packages, data.verifyRuntime !== false, data.console === true);
     try {
       const rt = await booting;
       post({ type: "ready", ms: performance.now() - t0, source: rt.source, loaded: Object.keys(rt.py.loadedPackages).sort(), available: rt.available, packageMs: rt.packageMs });
@@ -467,5 +573,13 @@ self.addEventListener("message", async ({ data }: MessageEvent<ToPython>) => {
     }
   } else if (data.type === "check") {
     check(rt, data);
+  } else if (data.type === "console" || data.type === "console-file") {
+    try {
+      await consoleInput(rt, data);
+    } catch (e) {
+      post({ type: "out", stream: "stderr", text: `ExecFlow's Python console failed: ${String(e)}\n` });
+      flush();
+      post({ type: "console-done", id: data.id, status: "error", recycle: true });
+    }
   }
 });

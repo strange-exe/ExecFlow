@@ -1,0 +1,42 @@
+/* The Console tab (src/ui/console-view.ts; a lazy chunk with its script). Tokens only, and the app's
+   own parts: the Checks tab's bar for the tool row, the Output tab's log (.console, its blocks,
+   stderr bar, echo and notes) and its live-input field for the prompt. Reading order: 1. the bar
+   (Start Python or Run file in console, Stop while running, Restart console, Clear, the state at
+   its end), 2. the log, 3. the prompt and its one-line key hint. Nothing here moves. */
+
+.pyc-view { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; color: var(--text); }
+.pyc-view .btn.small { min-height: var(--tool); }
+.pyc-view .btn[data-why] { color: var(--text-secondary); }
+.pyc-state { margin: 0 0 0 auto; padding: 0 var(--s1); color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); }
+
+/* An input as typed, with its prompts: the log's own colour at weight, so it reads apart from output
+   by weight and by its ">>>" (never by colour alone). */
+.console .pyc-in { font-weight: var(--w-strong); }
+
+/* The prompt: ">>>" / "..." in a gutter beside a borderless field with the live input's rule. */
+.pyc-input { flex: none; padding: var(--s1) var(--s3) var(--s2); box-shadow: inset 0 1px 0 var(--divider); }
+.pyc-row { display: flex; align-items: flex-start; column-gap: var(--s2); font: var(--code-size)/1.5 var(--font-code); }
+.pyc-gutter { flex: none; padding-top: var(--s1); color: var(--text-muted); white-space: pre; user-select: none; }
+.pyc-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--field-h);
+  max-height: calc(12 * 1.5em + 2 * var(--s1));
+  padding: var(--s1);
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--terminal-fg);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+}
+.pyc-field:focus-visible { outline: var(--ring); outline-offset: 0; }
+.pyc-hint { margin: var(--s1) 0 0; color: var(--text-muted); font: var(--fs-hint)/var(--lh-hint) var(--font-ui); }
+/* While Python starts or an input runs, the field waits (it stays focusable and keeps what was typed). */
+.pyc-view:is([data-state="running"], [data-state="booting"]) .pyc-field { color: var(--text-muted); }
+/* On touch screens --tool and --field-h are 44 px (tokens.css), so every control here is too. */

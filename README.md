@@ -41,6 +41,20 @@ and logs nothing, and syncing never goes through it.
   endings and one final newline don't count, and any of them that differ are named. "Use the last
   run" saves the last run that ended without an error as a case. A cases file that can't be read
   is named with its problem, and nothing in it runs.
+- Python console (Settings > Profile > Developer): the console's Console tab, or "Open the Python
+  console" in the palette, is an interactive Python session. Enter runs a complete input and
+  continues an unfinished one (an open bracket, a `def` or `if` block) on the next line; Shift+Enter
+  always adds a line; Up and Down recall this session's inputs; Ctrl+C or Stop interrupts a running
+  input and keeps the session's names; Restart console starts a new session. "Run file in console"
+  runs the open Python file in the session (as `__main__`), so its names can be inspected. The
+  console has its own interpreter in its own worker, so nothing typed there changes what Run or the
+  editor's checks see, and Python starts only when something is entered or Start Python is pressed.
+  What it cannot do: it has the same locked-down worker as a run (no network, no browser storage,
+  no messages to the page), the same time and output limits per input, and the same memory; it
+  can't install packages (no `pip` or `micropip`), and numpy or pandas load only when a session
+  starts (import one in a used session and Restart console loads it, clearing the names). An input
+  that ignores Stop for a second (a long `await`, a blocking call) restarts the console, and says so.
+  History is kept only for the session.
 - Works offline once it has been set up: a service worker keeps the app. It starts when Python has
   loaded, or a minute into the first visit, or when the C/C++ pack downloads. Python itself (about
   13.5 MB) downloads the first time a Python file is opened or run, not on every first visit, and

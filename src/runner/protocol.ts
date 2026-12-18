@@ -50,6 +50,27 @@ export type ToPython =
        * missingFiles): true until a start of this page has succeeded, so once per page load.
        */
       verifyRuntime: boolean;
+      /**
+       * A Python console's worker (python-console.ts): it also sets up an interactive session
+       * (python-console-helper.ts) before the same lockdown. Never set for the runner's worker.
+       */
+      console?: boolean;
+    }
+  | {
+      /** Console worker only: one input typed in the console (several lines for a block). */
+      type: "console";
+      id: number;
+      source: string;
+    }
+  | {
+      /** Console worker only: "Run file in console", the entry run in the session's own names. */
+      type: "console-file";
+      id: number;
+      /** Every file of the run, already checked by prepareRunFiles (the worker checks again). */
+      files: WorkspaceFile[];
+      entry: WsPath;
+      /** The entry's folder, relative to the workspace root; "" is the root. */
+      cwd: string;
     }
   | {
       type: "run";
@@ -140,4 +161,19 @@ export type FromPython =
       /** The run file's executed lines (absent when tracing was off or failed); checked by the runner. */
       trace?: RunTrace;
     }
-  | { type: "checked"; id: number; diagnostics: ToolDiagnostic[] };
+  | { type: "checked"; id: number; diagnostics: ToolDiagnostic[] }
+  | {
+      /**
+       * A console input ended. "more": incomplete (an open bracket, a block), nothing ran. "ok",
+       * "error" (a traceback or syntax error was printed), "interrupted" (KeyboardInterrupt),
+       * "exit" (SystemExit: the session ends), "oom" (MemoryError), "need-packages" (it imports a
+       * package this worker hasn't loaded; nothing ran).
+       */
+      type: "console-done";
+      id: number;
+      status: "more" | "ok" | "error" | "interrupted" | "exit" | "oom" | "need-packages";
+      /** With need-packages: the packages, as lock-file names. */
+      packages?: string[];
+      /** The interpreter should be replaced (out of memory, closed streams, files over the budget). */
+      recycle: boolean;
+    };
