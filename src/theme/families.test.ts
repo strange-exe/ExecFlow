@@ -9,14 +9,14 @@ import { BUILT_IN, themePalette, type Theme } from "./themes";
 const byId = new Map(BUILT_IN.map((t) => [t.id, t]));
 
 describe("theme families", () => {
-  it("hold every built-in theme exactly once, 25 families", () => {
+  it("hold every built-in theme exactly once, 31 families", () => {
     const ids = FAMILIES.flatMap((fam) => fam.variants.map((v) => v.id));
     expect(ids.length).toBe(BUILT_IN.length);
-    expect(BUILT_IN.length).toBe(55);
+    expect(BUILT_IN.length).toBe(69);
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual(BUILT_IN.map((t) => t.id).sort());
-    expect(FAMILIES.length).toBe(25);
-    expect(new Set(FAMILIES.map((fam) => fam.id)).size).toBe(25);
+    expect(FAMILIES.length).toBe(31);
+    expect(new Set(FAMILIES.map((fam) => fam.id)).size).toBe(31);
   });
 
   it("label each variant with words its theme's accessible name contains (label in name), names otherwise unchanged", () => {
@@ -35,6 +35,10 @@ describe("theme families", () => {
     expect(variantName(byId.get("electric-blue")!, "Match device")).toBe("ExecFlow Electric Blue (match device)");
     expect(variantName(byId.get("dracula")!, "Dark")).toBe("Dracula, Dark");
     expect(variantName(byId.get("kanagawa")!, "Wave")).toBe("Kanagawa, Wave");
+    expect(variantName(byId.get("sonokai")!, "Default")).toBe("Sonokai, Default");
+    expect(variantName(byId.get("sonokai-maia")!, "Maia")).toBe("Sonokai Maia");
+    expect(variantName(byId.get("synthwave-84")!, "Dark")).toBe("SynthWave '84, Dark");
+    expect(variantName(byId.get("winter-is-coming-dark-blue")!, "Dark Blue")).toBe("Winter is Coming Dark Blue");
   });
 
   it("start with the curated row, then the other families A to Z with none repeated", () => {
@@ -44,7 +48,7 @@ describe("theme families", () => {
     expect(rest.some((fam) => CURATED.includes(fam.id))).toBe(false);
     const names = rest.map((fam) => fam.name);
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "en")));
-    expect(names[0]).toBe("Ayu");
+    expect(names[0]).toBe("Andromeda");
     // Signal, the default before Electric Blue, sits A to Z beside Deep Field, the one before it.
     expect(names.slice(names.indexOf("ExecFlow Deep Field"), names.indexOf("ExecFlow Deep Field") + 2)).toEqual(["ExecFlow Deep Field", "ExecFlow Signal"]);
   });
@@ -57,13 +61,18 @@ describe("theme families", () => {
     expect(variantShown(byId.get("catppuccin-latte")!, "dark")).toBe(false);
     expect(variantShown(byId.get("catppuccin-latte")!, "all")).toBe(true);
     const light = FAMILIES.filter((fam) => fam.variants.some((v) => variantShown(byId.get(v.id)!, "light")));
-    expect(light.map((fam) => fam.id)).toEqual(["electric-blue", "signal", "deep-field", "slate", "github", "tokyo-night", "catppuccin", "rose-pine", "gruvbox", "kanagawa", "everforest", "ayu", "solarized", "vitesse", "flexoki", "horizon", "material"]);
+    expect(light.map((fam) => fam.id)).toEqual(["electric-blue", "signal", "deep-field", "slate", "github", "tokyo-night", "catppuccin", "rose-pine", "gruvbox", "kanagawa", "everforest", "ayu", "solarized", "vitesse", "flexoki", "horizon", "material", "winter-is-coming"]);
   });
 
   it("search by family name, variant label or theme name, ignoring case and punctuation", () => {
     const find = (q: string) => FAMILIES.filter((fam) => familyMatches(fam, byId, q)).map((fam) => fam.id);
-    expect(find("")).toHaveLength(25);
-    expect(find("  ")).toHaveLength(25);
+    expect(find("")).toHaveLength(31);
+    expect(find("  ")).toHaveLength(31);
+    expect(find("espresso")).toEqual(["sonokai"]);
+    expect(find("andromeda")).toEqual(["andromeda", "sonokai"]);
+    expect(find("soft dark")).toEqual(["aura"]);
+    expect(find("synthwave")).toEqual(["synthwave-84"]);
+    expect(find("cobalt")).toEqual(["cobalt2"]);
     expect(find("electric")).toEqual(["electric-blue"]);
     expect(find("latte")).toEqual(["catppuccin"]);
     expect(find("palenight")).toEqual(["material"]);

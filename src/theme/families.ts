@@ -1,4 +1,4 @@
-// The theme picker's model (Workbench Pro S4): the 55 built-in themes as 25 families, each with its
+// The theme picker's model (Workbench Pro S4): the 69 built-in themes as 31 families, each with its
 // variants (Light, Dark, Match device, or a variant's own name such as Mocha), the curated first
 // row, search and the Light/Dark filter, and the code preview drawn in a theme's own colours. Pure
 // data and functions: theme-picker.ts draws it; families.test.ts checks it, including the preview's
@@ -58,6 +58,12 @@ export const FAMILIES: readonly Family[] = [
   f("nightfox", "Nightfox", ["nightfox", "Dark"]),
   f("horizon", "Horizon", ["horizon", "Dark"], ["horizon-bright", "Bright"]),
   f("material", "Material", ["material", "Default"], ["material-palenight", "Palenight"], ["material-ocean", "Ocean"], ["material-darker", "Darker"], ["material-lighter", "Lighter"]),
+  f("synthwave-84", "SynthWave '84", ["synthwave-84", "Dark"]),
+  f("cobalt2", "Cobalt2", ["cobalt2", "Dark"]),
+  f("winter-is-coming", "Winter is Coming", ["winter-is-coming-dark-blue", "Dark Blue"], ["winter-is-coming-dark-black", "Dark Black"], ["winter-is-coming-light", "Light"]),
+  f("aura", "Aura", ["aura-dark", "Dark"], ["aura-soft-dark", "Soft Dark"]),
+  f("andromeda", "Andromeda", ["andromeda", "Dark"]),
+  f("sonokai", "Sonokai", ["sonokai", "Default"], ["sonokai-atlantis", "Atlantis"], ["sonokai-andromeda", "Andromeda"], ["sonokai-shusia", "Shusia"], ["sonokai-maia", "Maia"], ["sonokai-espresso", "Espresso"]),
 ];
 
 /**

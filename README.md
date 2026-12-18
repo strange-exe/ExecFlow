@@ -159,6 +159,26 @@ Other commands:
 | `npm run e2e` | End-to-end tests against the production build, in Chromium, Firefox and WebKit; the typing-speed test runs last, alone |
 | `npm run e2e:speed` | Only the typing-speed test (`e2e/speed.spec.ts`, `--project=speed --no-deps`), which `npm run e2e` skips when an earlier test failed. Naming the spec file or the speed project without `--no-deps` runs every engine's tests first |
 | `node scripts/contrast-check.mjs` | WCAG contrast of every colour pair the UI draws, for every theme |
+| `npm run themes:find` | A maintainer report of colour-theme candidates (see "Finding new themes"); it adds nothing |
+
+## Finding new themes
+
+`npm run themes:find` (`scripts/find-themes.mjs`) asks the [Open VSX Registry](https://open-vsx.org/)'s
+public search API for the most downloaded and best rated themes, then asks the GitHub REST API for
+each new candidate's repository (SPDX licence, stars, last push, archived), and writes a Markdown and
+a JSON report to `.claude/find-themes/` (Git ignores it; `--out <dir>` picks another place outside
+the tracked files). It marks each candidate "permissive licence: can be considered" (MIT, Apache-2.0,
+BSD, ISC, CC0, Unlicense), "licence unclear or missing: skip" (no licence is all rights reserved) or
+"copyleft/proprietary: skip", and says which ones ExecFlow already has.
+
+It only suggests. A person reads the licence in the repository's own LICENSE file, copies the palette
+from the theme's own published source, and adds each theme by hand, as the table under "Third-party
+software" records. The script adds no theme, is not part of the build, and never runs in CI or in
+the browser: nothing is fetched when students use the site. It makes at most 40 requests a run
+(`--budget`), unauthenticated unless `GITHUB_TOKEN` is set in the environment (never printed or
+written), and stops with a message, without retrying, on a 403 or 429. `--offline <fixture.json>`
+reads a saved answer instead of the network (the unit tests use it). The Visual Studio Marketplace
+is not queried: its terms limit its offerings to Microsoft's own products and it documents no query API.
 
 ## Continuous integration
 
@@ -584,7 +604,7 @@ ExecFlow bundles or downloads the following. Their licences apply to their parts
 | Pocket Run (same author) | MIT | The runtimes, theme engine and console were adapted from it |
 
 The colour themes in Settings use the published palettes of these themes, expanded onto
-ExecFlow's colours and adjusted where a colour pair would be hard to read. The table lists all 43
+ExecFlow's colours and adjusted where a colour pair would be hard to read. The table lists all 57
 palette themes; High contrast, like ExecFlow Signal (the default), ExecFlow Deep Field and ExecFlow
 Slate, is ExecFlow's own:
 
@@ -610,4 +630,10 @@ Slate, is ExecFlow's own:
 | Nightfox | [EdenEast/nightfox.nvim](https://github.com/EdenEast/nightfox.nvim) | MIT |
 | Horizon, Horizon Bright | [jolaleye/horizon-theme-vscode](https://github.com/jolaleye/horizon-theme-vscode) | MIT |
 | Material, Material Palenight, Material Ocean, Material Darker, Material Lighter | [kaicataldo/material.vim](https://github.com/kaicataldo/material.vim) (the Material Theme's palette) | MIT |
+| SynthWave '84 | [robb0wen/synthwave-vscode](https://github.com/robb0wen/synthwave-vscode) (`themes/synthwave-color-theme.json`, commit `ecfa2fe1`) | MIT, Copyright (c) 2019 Robb Owen |
+| Cobalt2 | [wesbos/cobalt2-vscode](https://github.com/wesbos/cobalt2-vscode) (`theme/cobalt2.json`, commit `c4e95743`) | MIT, Copyright (c) 2018 Wes Bos, Roberto Achar |
+| Winter is Coming Dark Blue, Winter is Coming Dark Black, Winter is Coming Light | [johnpapa/vscode-winteriscoming](https://github.com/johnpapa/vscode-winteriscoming) (`themes/WinterIsComing-*-color-theme.json`, v1.5.0, commit `26054783`) | MIT, Copyright (c) 2015-2017 JohnPapa.net, LLC |
+| Aura Dark, Aura Soft Dark | [daltonmenezes/aura-theme](https://github.com/daltonmenezes/aura-theme) (`packages/vscode/themes/aura-*-color-theme.json`, commit `20924aa0`) | MIT, Copyright (c) 2021 Dalton Menezes |
+| Andromeda | [EliverLara/Andromeda](https://github.com/EliverLara/Andromeda) (`themes/Andromeda-color-theme.json`, v1.10.0, commit `d1abb48c`) | MIT, Copyright (c) 2017 EliverLara (its `LICENSE.md` gives only an email address) |
+| Sonokai, Sonokai Atlantis, Sonokai Andromeda, Sonokai Shusia, Sonokai Maia, Sonokai Espresso | [sainnhe/sonokai](https://github.com/sainnhe/sonokai) (`autoload/sonokai.vim` and `colors/sonokai.vim`, commit `87b181cd`) | MIT, Copyright (c) 2020 sainnhe |
 | High contrast | ExecFlow (this repository) | MIT (`LICENSE`) |

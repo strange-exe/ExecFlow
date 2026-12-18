@@ -503,7 +503,7 @@
    code, the cursor's line and the error band (src/styles/focus-bar.test.ts derives this list from the
    colours and fails when it is wrong). The others keep --focus: Signal light (its teal at 70% is
    2.51:1 on the error band), Deep Field light (4.62:1 on the error band leaves no room), Slate
-   light and eight light or low-contrast palettes (Material Lighter among them). "Match device" themes step down on their dark
+   light and nine light or low-contrast palettes (Material Lighter and Winter is Coming Light among them). "Match device" themes step down on their dark
    side only. Custom themes keep --focus: they can't be checked ahead. */
 :root {
   --focus-bar: var(--focus);
@@ -518,7 +518,10 @@
   [data-theme-id="night-owl"], [data-theme-id="vesper"], [data-theme-id="poimandres"], [data-theme-id="vitesse-dark"],
   [data-theme-id="vitesse-light"], [data-theme-id="flexoki-dark"], [data-theme-id="flexoki-light"], [data-theme-id="nightfox"],
   [data-theme-id="horizon"], [data-theme-id="horizon-bright"], [data-theme-id="material"], [data-theme-id="material-palenight"],
-  [data-theme-id="material-ocean"], [data-theme-id="material-darker"]) {
+  [data-theme-id="material-ocean"], [data-theme-id="material-darker"], [data-theme-id="synthwave-84"], [data-theme-id="cobalt2"],
+  [data-theme-id="winter-is-coming-dark-blue"], [data-theme-id="winter-is-coming-dark-black"], [data-theme-id="aura-dark"],
+  [data-theme-id="aura-soft-dark"], [data-theme-id="andromeda"], [data-theme-id="sonokai"], [data-theme-id="sonokai-atlantis"],
+  [data-theme-id="sonokai-andromeda"], [data-theme-id="sonokai-shusia"], [data-theme-id="sonokai-maia"], [data-theme-id="sonokai-espresso"]) {
   --focus-bar: color-mix(in srgb, var(--focus) 70%, var(--bg));
 }
 
