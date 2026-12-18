@@ -1,5 +1,6 @@
 // Stepping through a run (the step-through view's data): a traced Python run, or a C/C++ "Run with
-// steps" (C and C++ runs are traced only on request, and record no variable values), of one chart's code
+// steps" (C and C++ runs are traced only on request, and record variable values only when that is
+// asked for too), of one chart's code
 // (the program's top level, or the function picked) as numbered steps. Step 0 is the run at Start,
 // before anything ran; each later step is one event of the chart's calls in the run's order (a line
 // about to run, or a call returning or ending by an exception), with the box it is at, the
@@ -33,8 +34,8 @@ export const NO_STEPS_WORDS: Record<NoSteps, string> = {
   "untraced-c": "This function ran without steps: constexpr functions and function try blocks can't be stepped through.",
 };
 
-/** The variables row of a C or C++ run with steps, which records lines only (no values). */
-export const C_VALUES_NOTE = "Variable values are shown for Python only, for now.";
+/** The variables row of a C or C++ run with steps but without values (the row offers them beside it). */
+export const C_VALUES_NOTE = "Values weren't recorded for this run.";
 
 /** start: step 0; line: a line about to run; return: the call returned; raise: it ended by an exception. */
 export type StepKind = "start" | "line" | "return" | "raise";

@@ -142,9 +142,16 @@ and logs nothing, and syncing never goes through it.
   (or the Left and Right arrow keys) walk it a step at a time, with the counts in the code and the
   variables' values. C and C++ runs are traced only on request: Run with steps (beside the steps,
   or in Search) builds the program again with a call before each statement and runs it, which can
-  be slower; a normal Run is never changed. Errors and warnings still come from the plain build;
-  values are Python only for now, and macro bodies, lambdas, `#if` blocks, `try` blocks and
-  constexpr functions aren't traced.
+  be slower; a normal Run is never changed. Errors and warnings still come from the plain build,
+  and macro bodies, lambdas, `#if` blocks, `try` blocks and constexpr functions aren't traced.
+  Variable values for C and C++ are a separate choice, off by default: tick With values beside
+  Run with steps (or use Run with steps and values in Search). They cover scalar locals and
+  parameters (whole numbers, `char`, `bool`, `float`, `double`, C enums); arrays, strings,
+  pointers, references and structs aren't shown, and a variable declared without a value is
+  marked "not set yet" until the code writes it. Those variables are kept in memory so they can
+  be read, so a program with a mistake (a variable used before it's set, a number too big for
+  its type) may print something different from Run. If values can't be recorded, the program
+  runs with steps alone.
 - New from example... (in More file actions, the search, and the empty workspace): nine short
   programs, three each for Python, C and C++, added to your files under a free name and opened.
 - New file (the file list): the name field suggests `name.py, name.c or name.cpp`. A name that won't

@@ -2,7 +2,11 @@
 // is never instrumented: the stepper keeps its one sentence, now with a "Run with steps" button. That
 // button (or the palette's command; no key) runs the program again with each line recorded, and the
 // same stepper as Python's shows it: the gutter's counts, the chart's box and taken arrows, Previous
-// and Next with the same keys and announcements. The variables row says values are Python only.
+// and Next with the same keys and announcements. Values are a choice of their own, off by default:
+// without them the variables row says so and offers "Run again with values"; the "With values" box
+// beside "Run with steps" (or the palette's "Run with steps and values") records the scalar
+// variables too, shown in the variables row as Python's are. Wherever values are offered, one
+// sentence says a program with a mistake may print something different.
 // A traced run keeps Run's time limit (a timeout still shows the steps so far), and a build with
 // steps that can't be made runs the program plain with one sentence.
 // Guide examples: a representative subset (a counted loop, a loop with an early exit test, a switch,
@@ -20,7 +24,13 @@ test.setTimeout(240_000);
 const TIMES = String.fromCodePoint(0xd7);
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const OFFER = "Runs the program again and records each step, so it can be slower.";
-const VALUES_NOTE = "Variable values are shown for Python only, for now.";
+const VALUES_NOTE = "Values weren't recorded for this run.";
+const CAVEAT = "With values, a program with a mistake (a variable used before it's set, a number too big for its type) may print something different from Run.";
+const NOT_SET = " (not set yet)";
+const valuesBox = (page: Page) => page.getByRole("checkbox", { name: "With values" });
+/** The variables row's chips as "name = value" (their visible text, the hidden ", changed" left out). */
+const chips = (page: Page) =>
+  page.locator("#run-vars .run-var").evaluateAll((els) => els.map((e) => `${e.querySelector(".run-var-name")?.textContent} = ${e.querySelector(".run-var-value")?.textContent}`).sort());
 
 const steps = (page: Page) => page.locator("#run-steps");
 const view = (page: Page) => page.locator(".fc-view").first();
@@ -92,10 +102,12 @@ test.describe("Run with steps (C and C++)", () => {
     await expect(view(page)).toHaveAttribute("data-step", "26");
     await expect(page.locator('.fc-node[data-now="true"]')).toHaveCount(1);
     await expect(page.locator('.fc-node[data-now="true"]')).toHaveAttribute("data-kind", "end");
-    // No values for C: one sentence, no items.
+    // No values unless asked for: one sentence, no items, and the offer with what values change.
     await expect(page.locator("#run-vars")).toBeVisible();
     await expect(page.locator("#run-vars .run-vars-note")).toHaveText(VALUES_NOTE);
     await expect(page.locator("#run-vars .run-var")).toHaveCount(0);
+    await expect(page.locator("#run-again-values")).toBeVisible();
+    await expect(page.locator("#run-vars-caveat")).toHaveText(CAVEAT);
 
     // The same keys as Python's: Home is Start, nothing counted or taken.
     await page.locator("#step-next").focus();
@@ -209,6 +221,104 @@ test.describe("Run with steps (C and C++)", () => {
     expect(r.output).toContain("try a smaller input");
     await expect(steps(page)).toHaveAttribute("data-state", "steps", { timeout: 30_000 });
     expect(Number(await steps(page).getAttribute("data-total"))).toBeGreaterThan(1000);
+  });
+
+  test("With values: off by default, a checkbox with its sentence; ticked, the variables row shows each step's values", async ({ page }) => {
+    await openC(page, [{ name: "lp-for-c.c", text: example("lp-for-c.c") }]);
+    await giveInput(page, example("lp-for-c.stdin"));
+    await expect(steps(page)).toHaveAttribute("data-state", "words");
+    // Off by default; its sentence shows only once it is ticked, and describes the box either way.
+    await expect(valuesBox(page)).toBeVisible();
+    await expect(valuesBox(page)).not.toBeChecked();
+    await expect(page.locator("#run-steps-caveat")).toBeHidden();
+    await expect(valuesBox(page)).toHaveAccessibleDescription(CAVEAT);
+    const label = (await page.locator("#run-steps .run-steps-values").boundingBox())!;
+    expect(label.height, "a 24 px target").toBeGreaterThanOrEqual(24);
+    // The keyboard: Tab from "Run with steps" reaches it, Space ticks it.
+    await offer(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(valuesBox(page)).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(valuesBox(page)).toBeChecked();
+    await expect(page.locator("#run-steps-caveat")).toBeVisible();
+    await expect(page.locator("#run-steps-caveat")).toHaveText(CAVEAT);
+    const axeWords = (await new AxeBuilder({ page }).include("#run-steps").withTags(AXE_TAGS).analyze()).violations;
+    expect(axeWords.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+    const r = await runWithSteps(page);
+    expect(r.status, r.output).toBe("ok");
+    expect(r.output).toContain("7 x 10 = 70");
+    await expect(steps(page)).toHaveAttribute("data-state", "steps", { timeout: 30_000 });
+    await expect(steps(page)).toHaveAttribute("data-total", "27");
+    await expect(page.locator("#run-vars")).toHaveAttribute("data-values", "all");
+    await expect(page.locator("#run-again-values")).toBeHidden();
+    // Step 2 (line 5): n is declared but not set yet. Step 4 (the loop's first test): n read by
+    // scanf, i set by the loop. Step 6 (the second test, after i++): i changed, with its mark; step
+    // 7 (the body) changes nothing.
+    await page.locator("#step-next").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(steps(page)).toHaveAttribute("data-step", "2");
+    const before = await chips(page);
+    expect(before).toHaveLength(1);
+    expect(before[0].startsWith("n = ") && before[0].endsWith(NOT_SET)).toBe(true);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(steps(page)).toHaveAttribute("data-step", "4");
+    expect(await chips(page)).toEqual(["i = 1", "n = 7"]);
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+    await expect(steps(page)).toHaveAttribute("data-step", "6");
+    expect(await chips(page)).toEqual(["i = 2", "n = 7"]);
+    await expect(page.locator('#run-vars .run-var[data-changed="true"] .run-var-name')).toHaveText("i");
+    await expect(page.locator('#run-vars .run-var[data-changed="true"] .visually-hidden')).toHaveText(", changed");
+    await page.keyboard.press("ArrowRight");
+    await expect(steps(page)).toHaveAttribute("data-step", "7");
+    expect(await chips(page)).toEqual(["i = 2", "n = 7"]);
+    await expect(page.locator('#run-vars .run-var[data-changed="true"]')).toHaveCount(0);
+    await expect(page.locator("#run-vars ul")).toHaveAttribute("aria-label", "Variables");
+    const axe = (await new AxeBuilder({ page }).include("#run-steps").include("#run-vars").withTags(AXE_TAGS).analyze()).violations;
+    expect(axe.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+
+  test("Run again with values from the variables row; values are text only, control characters escaped", async ({ page }) => {
+    // A char holding a control character and one holding '<': both are shown as C writes them, as text.
+    const src = "#include <stdio.h>\nint main(void) {\n    char bell = 7;\n    char lt = '<';\n    int sum = bell + lt;\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n";
+    await openC(page, [{ name: "chars.c", text: src }]);
+    const r = await runWithSteps(page);
+    expect(r.status, r.output).toBe("ok");
+    await expect(page.locator("#run-vars .run-vars-note")).toHaveText(VALUES_NOTE);
+    const runs = Number((await page.locator("#app").getAttribute("data-runs")) ?? 0);
+    await page.locator("#run-again-values").click();
+    await expect(page.locator("#app")).toHaveAttribute("data-runs", String(runs + 1), { timeout: 150_000 });
+    await expect(steps(page)).toHaveAttribute("data-state", "steps", { timeout: 30_000 });
+    await expect(page.locator("#run-vars")).toHaveAttribute("data-values", "all");
+    // The last step (the call returned) shows the last line's values.
+    expect(await chips(page)).toEqual(["bell = '\\a'", "lt = '<'", "sum = 67"]);
+    await expect(page.locator("#run-vars img, #run-vars script")).toHaveCount(0);
+    // The choice holds: back at the sentence, the box is ticked.
+    const plain = await run(page, { timeout: 150_000 });
+    expect(plain.status, plain.output).toBe("ok");
+    await expect(steps(page)).toHaveAttribute("data-state", "words");
+    await expect(valuesBox(page)).toBeChecked();
+  });
+
+  test("the palette's Run with steps and values (no key)", async ({ page }) => {
+    await openC(page, [{ name: "fc-nested.cpp", text: example("fc-nested.cpp") }]);
+    await expect(page.locator("#app")).toHaveAttribute("data-runnable", "true");
+    const runs = Number((await page.locator("#app").getAttribute("data-runs")) ?? 0);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("F1");
+    await expect(page.locator("dialog#palette")).toHaveAttribute("data-state", "ready");
+    await page.keyboard.type("Run with steps and values");
+    const option = page.locator('#palette-list [role=option][data-command="run-steps-values"]');
+    await expect(option).toHaveAttribute("aria-selected", "true");
+    await expect(option.locator("kbd")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#app")).toHaveAttribute("data-runs", String(runs + 1), { timeout: 150_000 });
+    await expect(steps(page)).toHaveAttribute("data-state", "steps", { timeout: 30_000 });
+    await expect(steps(page)).toHaveAttribute("data-total", "31");
+    await expect(page.locator("#run-vars")).toHaveAttribute("data-values", "all");
   });
 
   test.describe("when the grammar for steps can't be fetched", () => {
