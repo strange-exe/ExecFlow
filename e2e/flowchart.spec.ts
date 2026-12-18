@@ -136,8 +136,9 @@ test.describe("the Flowchart tab", () => {
       await expect(page.locator("#panel-flowchart")).toBeVisible();
       return;
     }
-    // Checks (practice checks) is the console's last tab.
-    await expect(page.locator(".panel-tabs [role=tab]")).toHaveText(["Output", "Problems", "Flowchart", "Checks"]);
+    // Checks (practice checks) is the console's last tab for a Learner (the Developer profile's
+    // Console tab is in the page but hidden).
+    await expect(page.locator(".panel-tabs [role=tab]:visible")).toHaveText(["Output", "Problems", "Flowchart", "Checks"]);
     const tab = page.locator("#ptab-flowchart");
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await tab.focus();

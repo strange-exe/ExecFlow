@@ -862,6 +862,9 @@ test("palette themes: painted contrast in the error state", async ({ page }, inf
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await openThemed(page, "light");
+  // Colour is judged on the settled page: with reduced motion a chosen theme is painted at once,
+  // with no sweep to wait out for each of the themes (the sweep has its own spec, theme-wipe).
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await importFiles(page, FILES);
   await openFromTree(page, "main.py");
   await page.locator("#run-button").click();
