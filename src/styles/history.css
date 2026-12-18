@@ -66,6 +66,14 @@ button.history-row:hover { background: var(--hover); }
 .history-was { color: var(--text-secondary); }
 .history-counts { color: var(--text-secondary); font-size: var(--fs-2); white-space: nowrap; }
 .history-summary { margin: 0; }
+/* Restore (stage 2): one ordinary button with what it does beside it, and the outcome below. */
+.history-restore { display: flex; flex-direction: column; gap: var(--s1); }
+.history-restore[hidden] { display: none; }
+.history-restore-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.history-restore .btn { min-height: var(--primary-h); max-width: 100%; white-space: normal; text-align: left; }
+.history-restore-what { margin: 0; color: var(--text-secondary); font-size: var(--fs-2); line-height: var(--lh-2); overflow-wrap: anywhere; }
+/* Never display: none, even empty: a live region hidden that way may not be read once it fills. */
+.history-restore-status { margin: 0; overflow-wrap: anywhere; }
 /* The comparison: read-only code panes that scroll inside themselves. */
 .history-diff { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 160px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); }
 .history-diff[data-diff="none"] { flex: 0 0 auto; min-height: 0; gap: var(--s2); padding: var(--s3); border: 0; background: none; }

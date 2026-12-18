@@ -4,7 +4,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, reloadApp, setCode, test, tolerating } from "./helpers";
-import { connectGitHub, routeGitHub, syncCount, waitSync } from "./sync-fake";
+import { connectGitHub, routeGitHub, saveKey, syncCount, waitSync } from "./sync-fake";
 
 test.use({ serviceWorkers: "block" });
 test.setTimeout(120_000);
@@ -288,7 +288,219 @@ test("on a phone: the whole screen, the unified comparison, nothing wider than t
   await expect(removed).toHaveText(["a = 1"]);
   await expect(removed).toHaveCSS("text-decoration-line", "line-through");
   await expect(page.locator("#history-diff-summary")).toContainText("Removed lines are struck through");
+  // Restore fits too: the button wraps rather than widening the screen.
+  await expect(page.locator("#history-restore-button")).toBeVisible();
+  const button = await page.locator("#history-restore-button").boundingBox();
+  expect(button!.x + button!.width).toBeLessThanOrEqual(390);
   expect(await dialog(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const axe = await new AxeBuilder({ page }).include("dialog#history").withTags(AXE_TAGS).analyze();
   expect(axe.violations.map((v) => `${v.id} x${v.nodes.length}`)).toEqual([]);
+});
+
+// ---------------------------------------------------------------- stage 2: Restore
+const confirmation = (page: Page) => page.locator("dialog.confirm[open]");
+const restoreBox = (page: Page) => page.locator("#history-restore");
+const restoreStatus = (page: Page) => page.locator("#history-restore-status");
+const editorOf = (page: Page, path: string) => page.locator(`.cm-content[aria-label="Code editor, ${path}"]`);
+const editorText = (page: Page, path: string) => editorOf(page, path).evaluate((el) => (el as HTMLElement).innerText.replace(/\n+$/, ""));
+
+/** History, the commit in row `row` (0: newest), its file `path`: the comparison with Restore below. */
+async function openVersion(page: Page, row: number, path: string) {
+  await openHistory(page);
+  await rows(page).nth(row).click();
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+  await page.locator(`#history-files button[data-path="${path}"]`).click();
+  await expect(dialog(page)).toHaveAttribute("data-view", "diff");
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+}
+
+test("Restore asks first (Cancel has the focus), then puts the old text back as one undoable edit; only the next sync writes to GitHub", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gh = await routeGitHub(page);
+  await gh.fake.remoteCommit({ "main.py": "a = 1\n" }, { message: "One" });
+  await gh.fake.remoteCommit({ "main.py": "a = 2\n" }, { message: "Two" });
+  await developer(page);
+  await connected(page, { "main.py": "a = 2\n" });
+  await openFromTree(page, "main.py");
+  const writes = gh.fake.writes().length;
+  const commits = gh.fake.commits.size;
+  await openVersion(page, 1, "main.py");
+  const sha = (await rows(page).nth(1).getAttribute("data-sha"))!.slice(0, 7);
+  await expect(restoreBox(page)).toHaveAttribute("data-restore", "offered");
+  const button = page.locator("#history-restore-button");
+  await expect(button).toHaveText("Restore this version");
+  await button.click();
+  const ask = confirmation(page);
+  await expect(ask).toBeVisible();
+  await expect(ask).toHaveAttribute("role", "alertdialog");
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(ask.locator(".dialog-title")).toHaveText("Restore main.py?");
+  await expect(ask).toContainText(`main.py on this computer will be replaced with the version from commit ${sha} ("One",`);
+  await expect(ask).toContainText("brings back what is there now, and so does History");
+  await expect(ask).toContainText("Nothing is sent to GitHub now");
+  const axe = await new AxeBuilder({ page }).include("dialog.confirm").withTags(AXE_TAGS).analyze();
+  expect(axe.violations.map((v) => `${v.id} x${v.nodes.length}`)).toEqual([]);
+  await ask.locator("[data-confirm]").click();
+  await expect(restoreStatus(page)).toHaveAttribute("data-result", "replaced");
+  await expect(restoreStatus(page)).toHaveAttribute("role", "status");
+  await expect(restoreStatus(page)).toContainText(`Restored main.py to the version from commit ${sha}.`);
+  await expect(button).toBeFocused();
+  expect(gh.fake.writes().length, "the restore itself wrote nothing to GitHub").toBe(writes);
+  const diffAxe = await new AxeBuilder({ page }).include("dialog#history").withTags(AXE_TAGS).analyze();
+  expect(diffAxe.violations.map((v) => `${v.id} x${v.nodes.length}`)).toEqual([]);
+
+  // The editor has it, and the next sync uploads it like typing: one commit with the old bytes, a fast-forward.
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => editorText(page, "main.py")).toBe("a = 1");
+  await editorOf(page, "main.py").click();
+  const n = await syncCount(page);
+  await saveKey(page);
+  await waitSync(page, n, "synced");
+  expect(gh.fake.files()["main.py"]).toBe("a = 1\n");
+  expect(gh.fake.commits.size).toBe(commits + 1);
+  expect(gh.fake.writes().slice(writes)).toEqual(["POST /git/trees", "POST /git/commits", "PATCH /git/refs/heads/main"]);
+  // One Undo takes the whole restore back, even after the sync.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => editorText(page, "main.py")).toBe("a = 2");
+});
+
+test("Restore names changes that aren't synced yet; Cancel changes nothing and says nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gh = await routeGitHub(page);
+  await gh.fake.remoteCommit({ "main.py": "a = 1\n" }, { message: "One" });
+  await gh.fake.remoteCommit({ "main.py": "a = 2\n" }, { message: "Two" });
+  await developer(page);
+  await connected(page, { "main.py": "a = 2\n" });
+  await openFromTree(page, "main.py");
+  await setCode(page, "a = 99\n");
+  await openVersion(page, 1, "main.py");
+  await page.locator("#history-restore-button").click();
+  await expect(confirmation(page)).toContainText("main.py has changes on this computer that aren't synced yet.");
+  await confirmation(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(restoreStatus(page)).toHaveAttribute("data-result", "cancelled");
+  await expect(restoreStatus(page)).toHaveText("");
+  await expect(page.locator("#history-restore-button")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => editorText(page, "main.py")).toBe("a = 99");
+});
+
+test("Restore's confirmation shows a hostile commit title as inert text; a name the workspace can't hold offers nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gh = await routeGitHub(page);
+  await gh.fake.remoteCommit({ "main.py": "a = 1\n" }, { message: "One" });
+  await developer(page);
+  await connected(page, { "main.py": "a = 1\n" });
+  // Made on GitHub after the sync: History reads it, the workspace never had it.
+  await gh.fake.remoteCommit({ "main.py": "a = 3\n", "aux.py": "x = 1\n" }, { message: HOSTILE, author: HOSTILE });
+  let alerted = false;
+  page.on("dialog", (d) => {
+    alerted = true;
+    void d.dismiss();
+  });
+  await openHistory(page);
+  await rows(page).first().click();
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+  // "aux" is a reserved name on Windows: listed, never a button, so never restored.
+  await expect(page.locator('#history-files [data-path="aux.py"]')).toHaveCount(1);
+  await expect(page.locator('#history-files button[data-path="aux.py"]')).toHaveCount(0);
+  await page.locator('#history-files button[data-path="main.py"]').click();
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+  await page.locator("#history-restore-button").click();
+  const ask = confirmation(page);
+  await expect(ask).toContainText('("<img src=x onerror=alert(1)>[U+202E]gpj.py",');
+  expect(await ask.locator("img").count()).toBe(0);
+  expect(await ask.evaluate((el) => el.textContent?.includes(String.fromCodePoint(0x202e)))).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  expect(alerted).toBe(false);
+});
+
+test("Restore: a deleted file comes back at its path; a version the file already has says so and asks nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gh = await routeGitHub(page);
+  await gh.fake.remoteCommit({ "main.py": "a = 1\n", "util.py": "u = 1\n" }, { message: "One" });
+  await gh.fake.remoteCommit({ "util.py": null }, { message: "Drop util" });
+  await developer(page);
+  await connected(page, { "main.py": "a = 1\n" });
+  await openVersion(page, 0, "util.py");
+  const button = page.locator("#history-restore-button");
+  await expect(button).toHaveText("Restore the version before this commit");
+  await button.click();
+  await expect(confirmation(page)).toContainText("util.py isn't on this computer now (it was deleted, renamed or moved since), so restoring creates it again at util.py");
+  await confirmation(page).locator("[data-confirm]").click();
+  await expect(restoreStatus(page)).toHaveAttribute("data-result", "created");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(editorOf(page, "util.py")).toBeVisible();
+  await expect.poll(() => editorText(page, "util.py")).toBe("u = 1");
+  // The same version again: nothing to ask, nothing changes.
+  await openVersion(page, 1, "main.py");
+  await page.locator("#history-restore-button").click();
+  await expect(restoreStatus(page)).toHaveAttribute("data-result", "same");
+  await expect(restoreStatus(page)).toContainText("already has this version's text");
+  await expect(confirmation(page)).toHaveCount(0);
+  // And the next sync adds util.py again.
+  await page.keyboard.press("Escape");
+  const n = await syncCount(page);
+  await saveKey(page);
+  await waitSync(page, n, "synced");
+  expect(gh.fake.files()).toEqual({ "main.py": "a = 1\n", "util.py": "u = 1\n" });
+});
+
+test("Restore: a read-only second tab sees why it can't restore, and offers no button", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gh = await routeGitHub(page);
+  await gh.fake.remoteCommit({ "main.py": "a = 1\n" }, { message: "One" });
+  await gh.fake.remoteCommit({ "main.py": "a = 2\n" }, { message: "Two" });
+  await developer(page);
+  await connected(page, { "main.py": "a = 2\n" });
+  await openVersion(page, 1, "main.py"); // fills History's cache
+  await page.keyboard.press("Escape");
+  const second = await context.newPage();
+  await second.setViewportSize({ width: 1440, height: 900 });
+  await routeGitHub(second, {}, gh.fake);
+  await openApp(second);
+  await expect(second.locator("#app")).toHaveAttribute("data-role", "reader");
+  await openVersion(second, 1, "main.py");
+  await expect(restoreBox(second)).toHaveAttribute("data-restore", "read-only");
+  await expect(second.locator("#history-restore-button")).toHaveCount(0);
+  await expect(restoreBox(second)).toContainText("This tab is read-only");
+  await second.close();
+});
+
+test("Restore offline: a version this computer has seen restores; one it hasn't says it needs reading first", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gh = await routeGitHub(page);
+  await gh.fake.remoteCommit({ "main.py": "a = 1\n" }, { message: "One" });
+  await gh.fake.remoteCommit({ "main.py": "a = 2\n" }, { message: "Two" });
+  await gh.fake.remoteCommit({ "main.py": "a = 3\n" }, { message: "Three" });
+  await developer(page);
+  await connected(page, { "main.py": "a = 3\n" });
+  await openFromTree(page, "main.py");
+  await openVersion(page, 2, "main.py"); // One: its version is now on this computer
+  await page.locator("#history-back-diff").click();
+  await page.locator("#history-back-list").click();
+  await rows(page).nth(1).click(); // Two: its file list only
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+  await page.keyboard.press("Escape");
+  await context.setOffline(true);
+  const before = gh.seen.length;
+  await openVersion(page, 1, "main.py");
+  await expect(restoreBox(page)).toHaveAttribute("data-restore", "unavailable");
+  await expect(page.locator("#history-restore-button")).toHaveCount(0);
+  await page.locator("#history-back-diff").click();
+  await page.locator("#history-back-list").click();
+  await rows(page).nth(2).click();
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+  await page.locator('#history-files button[data-path="main.py"]').click();
+  await expect(dialog(page)).toHaveAttribute("data-state", "ready");
+  await page.locator("#history-restore-button").click();
+  await confirmation(page).locator("[data-confirm]").click();
+  await expect(restoreStatus(page)).toHaveAttribute("data-result", "replaced");
+  expect(gh.seen.length).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => editorText(page, "main.py")).toBe("a = 1");
+  await context.setOffline(false);
 });

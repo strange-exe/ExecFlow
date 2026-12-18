@@ -1,6 +1,8 @@
 // History (Developer profile, stage 1): the connected branch's commits, what each changed, and two
 // versions of a file side by side. Read-only: nothing here writes to GitHub, moves a ref or touches
 // the sync position, and nothing writes to the workspace (the snapshot is read with canWrite false).
+// Stage 2's Restore reads its version here (restoreSource) and writes it in restore.ts, as an
+// ordinary local edit.
 //
 // Every request goes through the sync client (src/sync/github.ts): the same token source, headers,
 // 30 s timeout, error classes and rate-limit waits. Requests run one at a time (GitHub: "make
@@ -17,9 +19,10 @@
 // File versions are decoded with the same rules as a sync (core/safety.ts checkBytes): binary,
 // over 1 MiB, mixed line endings or hidden text-direction characters are not compared, and the
 // reason is said. A size known from the tree is checked before a blob is downloaded.
-import { gitBlobSha } from "../core/bytes";
+import { gitBlobSha, type Eol } from "../core/bytes";
+import { tryNormalizePath } from "../core/paths";
 import { MAX_FILE_BYTES, checkBytes } from "../core/safety";
-import type { BaseEntry, LocalFileState } from "../core/types";
+import type { BaseEntry, LocalFileState, WsPath } from "../core/types";
 import { GitHubError, type GitHubClient } from "./github";
 import { getCommitFiles, listCommits, MAX_FILE_PAGES, type CommitFile, type CommitSummary } from "./history-api";
 import type { HistoryCache, TreeRow } from "./history-cache";
@@ -82,7 +85,32 @@ export interface History {
   compareInCommit(commit: CommitSummary, file: CommitFile): Promise<Comparison>;
   /** The open file as last synced against as it is on this computer now. */
   compareWithSynced(path: string): Promise<Comparison>;
+  /**
+   * Stage 2, Restore: the version of `file` that `commit` shows (its own version; for a file the
+   * commit deleted, the version just before), with its blob id, for restore.ts. The bytes are
+   * checked against that id every time, the cached copy included, and decoded with sync's rules.
+   */
+  restoreSource(commit: CommitSummary, file: CommitFile): Promise<SourceResult>;
 }
+
+/** A version Restore can write: exactly the bytes of blob `sha`, decoded as text. */
+export interface RestoreSource {
+  /** Where it goes: the file's path in that commit (never a guessed newer name). */
+  path: WsPath;
+  sha: string;
+  /** LF text; `eol` and `bom` give back the exact bytes (encodeFileBytes). */
+  text: string;
+  eol: Eol;
+  bom: boolean;
+  /** Invisible characters it holds (kept, as a sync keeps them). */
+  hidden: number;
+  /** The commit whose comparison it came from. */
+  commit: CommitSummary;
+  /** "after": the commit's own version; "before": the version just before the commit deleted it. */
+  which: "after" | "before";
+}
+
+export type SourceResult = { ok: true; source: RestoreSource } | { ok: false; side: Exclude<Side, { kind: "text" }> };
 
 const OFFLINE: Problem = { kind: "offline", message: "This device is offline, and this part of the history isn't on this computer yet, so it needs a connection." };
 const OFFLINE_CACHED: Problem = { kind: "offline", message: "This device is offline, so History shows what this computer has already seen." };
@@ -162,16 +190,23 @@ export function createHistory(deps: HistoryDeps): History {
     return isProblem(got) ? got : got.tree;
   }
 
-  /** A blob's bytes, checked against its id; cached once they decode as text. */
-  async function blobSide(sha: string): Promise<Side> {
+  /**
+   * A blob's bytes, checked against its id every time: a cached copy that doesn't match (the
+   * database was changed under it) is asked for again, never used. Cached once they decode as text.
+   */
+  async function verifiedBlob(sha: string): Promise<Uint8Array | Exclude<Side, { kind: "text" }>> {
     const hit = await cache.blob(sha);
-    if (hit) return textSide(hit);
+    if (hit && (await gitBlobSha(hit)) === sha) return hit;
     const got = await ask((c) => c.getBlob(sha));
     if (isProblem(got)) return { kind: "unavailable", problem: got };
     if ((await gitBlobSha(got)) !== sha) return { kind: "refused", reason: "the copy downloaded from GitHub didn't match its id" };
-    const side = textSide(got);
-    if (side.kind === "text") await cache.putBlob(sha, got);
-    return side;
+    if (checkBytes(got).ok) await cache.putBlob(sha, got);
+    return got;
+  }
+
+  async function blobSide(sha: string): Promise<Side> {
+    const bytes = await verifiedBlob(sha);
+    return bytes instanceof Uint8Array ? textSide(bytes) : bytes;
   }
 
   function textSide(bytes: Uint8Array): Side {
@@ -179,8 +214,8 @@ export function createHistory(deps: HistoryDeps): History {
     return checked.ok ? { kind: "text", text: checked.text, hidden: checked.hidden } : { kind: "refused", reason: checked.reason };
   }
 
-  /** The version of `path` in a tree: its entry's type and size are checked before any download. */
-  async function sideIn(treeSha: string, path: string): Promise<Side> {
+  /** `path`'s entry in a tree, its type and size checked before any download; else why not. */
+  async function rowIn(treeSha: string, path: string): Promise<{ sha: string } | Exclude<Side, { kind: "text" }>> {
     const tree = await treeRows(treeSha);
     if (isProblem(tree)) return { kind: "unavailable", problem: tree };
     const row = tree.rows.find((r) => r[0] === path);
@@ -190,7 +225,13 @@ export function createHistory(deps: HistoryDeps): History {
     if (mode === "120000") return { kind: "refused", reason: "it is a symbolic link" };
     if (!REGULAR.has(mode)) return { kind: "refused", reason: "it isn't a regular file" };
     if (size > MAX_FILE_BYTES) return { kind: "refused", reason: `it is ${Math.round(size / 1024)} KB; the limit is ${MAX_FILE_BYTES / 1024} KB` };
-    return blobSide(sha);
+    return { sha };
+  }
+
+  /** The version of `path` in a tree. */
+  async function sideIn(treeSha: string, path: string): Promise<Side> {
+    const row = await rowIn(treeSha, path);
+    return "kind" in row ? row : blobSide(row.sha);
   }
 
   return {
@@ -255,6 +296,29 @@ export function createHistory(deps: HistoryDeps): History {
       if (here && here.sha === base.sha) return { before: after, after, same: true };
       if (!REGULAR.has(base.mode)) return { before: { kind: "refused", reason: "the synced version isn't a regular file" }, after };
       return { before: await blobSide(base.sha), after };
+    },
+
+    async restoreSource(commit, file) {
+      const no = (side: Exclude<Side, { kind: "text" }>): SourceResult => ({ ok: false, side });
+      const deleted = file.status === "removed";
+      const path = file.path;
+      // The name is checked again here, whatever the file list said: it becomes a workspace path.
+      if (!file.clean || tryNormalizePath(path) !== path) return no({ kind: "refused", reason: "its name isn't one a workspace can hold" });
+      let tree = commit.tree;
+      if (deleted) {
+        const parent = commit.parents[0];
+        if (!parent) return no({ kind: "refused", reason: "there is no version before this commit" });
+        const got = await parentTree(parent);
+        if (isProblem(got)) return no({ kind: "unavailable", problem: got });
+        tree = got;
+      }
+      const row = await rowIn(tree, path);
+      if ("kind" in row) return no(row.kind === "absent" ? { kind: "refused", reason: "the commit holds no file by that name" } : row);
+      const bytes = await verifiedBlob(row.sha);
+      if (!(bytes instanceof Uint8Array)) return no(bytes);
+      const checked = checkBytes(bytes);
+      if (!checked.ok) return no({ kind: "refused", reason: checked.reason });
+      return { ok: true, source: { path, sha: row.sha, text: checked.text, eol: checked.eol, bom: checked.bom, hidden: checked.hidden, commit, which: deleted ? "before" : "after" } };
     },
   };
 }
