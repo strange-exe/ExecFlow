@@ -830,6 +830,22 @@ int main(void) {
     expect(Object.fromEntries(at(trace, 11))).toEqual({ x: "24" });
   }, 120_000);
 
+  withCompiler("a name longer than the page shows is left out, and the other variables keep their values", async () => {
+    // Legal C, but longer than MAX_NAME: the page refuses a table holding it, which used to turn
+    // values off for the whole file.
+    const long = "v".repeat(301);
+    const src = C(`int main(void) {
+    int ${long} = 1;
+    int x = 2;
+    printf("%d %d\\n", ${long}, x);
+    return 0;
+}
+`);
+    const { trace, unit } = await withValues("long.c", src);
+    expect(unit.values!.vars.flat().map((v) => v.name)).not.toContain(long);
+    expect(Object.fromEntries(at(trace, 5))).toEqual({ x: "2" });
+  }, 120_000);
+
   withCompiler("a variable declared without a value says \"not set yet\" until the code writes it (assignment, scanf, cin)", async () => {
     const c = C(`int main(void) {
     int u;

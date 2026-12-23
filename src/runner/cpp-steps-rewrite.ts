@@ -38,6 +38,7 @@ import type { Node } from "web-tree-sitter";
 import { collectFunctions } from "../flowchart/cfamily";
 import { codeChildren, lineOf } from "../flowchart/walk";
 import { MAX_SLOTS, VAR_LOOP, VAR_UNSET, type StepsValues } from "./cpp-steps-values";
+import { MAX_NAME } from "./run-trace";
 
 /** One function of the rewritten file: its chart's name and first line (RunTrace.codes). */
 export interface StepsCode {
@@ -210,7 +211,9 @@ export function rewriteForSteps(root: Node, source: string, cpp: boolean, values
     const decls: Decl[] = [];
     let scopeEnd = f.body.endIndex;
     const addDecl = (name: string, from: number, to: number, flags: number): number => {
-      if (decls.length >= MAX_SLOTS) return -1;
+      // A name the page wouldn't show (checkValuesMap refuses the whole table for one) is left out,
+      // so one very long identifier doesn't turn values off for the file.
+      if (decls.length >= MAX_SLOTS || name.length > MAX_NAME) return -1;
       decls.push({ slot: decls.length, name, from, to, flags });
       return decls.length - 1;
     };
