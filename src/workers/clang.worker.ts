@@ -62,6 +62,7 @@ const LINK_FLAGS = [
   // traps, rather than silently overwriting the program's globals and libc's own state.
   "--stack-first",
   // Programs may use at most 256 MB, so a memory bomb can't take the browser down.
+  // The run header names this limit: PROGRAM_MEMORY_BYTES (clang-protocol.ts), kept equal by a test.
   "--max-memory=268435456",
 ];
 

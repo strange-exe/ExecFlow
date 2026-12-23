@@ -4,8 +4,9 @@
 
 import { joinPath, nameOf, splitExtension, isConflictCopy, isInside, tryNormalizePath } from "../core/paths";
 import { checkBytes, MAX_FILE_BYTES } from "../core/safety";
-import type { RunHooks, RunInput, RunRequest, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
-import type { BuiltSteps, FromCompiler, FromProgram, ToCompiler, ToProgram } from "./clang-protocol";
+import { checkMemory } from "../core/run-memory";
+import type { RunHooks, RunInput, RunMemory, RunRequest, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
+import { PROGRAM_MEMORY_BYTES, type BuiltSteps, type FromCompiler, type FromProgram, type ToCompiler, type ToProgram } from "./clang-protocol";
 import { checkBuildOptions, includeClosure } from "./cpp-build";
 import { cppHints } from "./hints";
 import { createOutputTail, readOutputTail } from "./cpp-output-tail";
@@ -543,6 +544,8 @@ export class CppRunner {
       // The time limit starts when the program does, not while its worker loads.
       let clock: RunClock | null = null;
       let runStarted = performance.now();
+      // The program's peak memory, from its worker's last message (none for a run we stopped).
+      let memory: RunMemory | undefined;
       const input = createInputChannel();
       const tail = createOutputTail();
       /** Shows program output up to the cap; true when it had to cut some. */
@@ -562,7 +565,7 @@ export class CppRunner {
         resolve({
           status,
           runtime,
-          result: { status, exitCode, diagnostics: [], ms: { run: ms }, ...(message ? { message } : {}), ...(written?.length ? { written } : {}), ...(trace ? { trace } : {}) },
+          result: { status, exitCode, diagnostics: [], ms: { run: ms }, ...(memory ? { memory } : {}), ...(message ? { message } : {}), ...(written?.length ? { written } : {}), ...(trace ? { trace } : {}) },
         });
       };
       const stop = (why: StopReason) => {
@@ -606,6 +609,7 @@ export class CppRunner {
         }
         if (data.type !== "done") return;
         if (steps && !stepsBuffer && data.steps instanceof ArrayBuffer) returnedSteps = data.steps;
+        memory = checkMemory(data.memoryBytes, PROGRAM_MEMORY_BYTES);
         if (data.truncated) return stop("output-limit");
         const written = acceptWritten(plan.root, data.written);
         if (data.crash) return finish("crashed", null, data.ms, crashMessage(data.crash), written, data.crash);

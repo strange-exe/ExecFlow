@@ -191,6 +191,23 @@ describe("a C/C++ run", () => {
     expect((await done).status).toBe("ok");
   });
 
+  it("keeps the program's peak memory with its 256 MB limit, and drops a figure that can't be true", async () => {
+    const run = async (memoryBytes: unknown) => {
+      const { runner, compiler, programs } = setup(true);
+      runner.prepare();
+      compiler().reply({ type: "ready", ms: 1 });
+      const done = runner.run(REQ, hooks().h);
+      await tick();
+      const b = compiler().last("build") as { id: number };
+      compiler().reply({ type: "built", id: b.id, ok: true, stage: "link", wasm: new Uint8Array([0, 97, 115, 109]), diagnostics: [], compileMs: 1, linkMs: 1, compiled: 2, reused: 0, recycle: false });
+      await tick();
+      running(programs).reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [], memoryBytes: memoryBytes as number });
+      return (await done).memory;
+    };
+    expect(await run(1_179_648)).toEqual({ peakBytes: 1_179_648, limitBytes: 256 * 1024 * 1024 });
+    for (const bad of [undefined, -1, 1.5, 2 ** 40, "1179648"]) expect(await run(bad), String(bad)).toBeUndefined();
+  });
+
   it("gives hints only about the program's own files, not other programs in the workspace", async () => {
     const { runner, compiler, programs } = setup(true);
     runner.prepare();

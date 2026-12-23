@@ -141,6 +141,15 @@ export interface RunHooks {
   onPhase(phase: RunPhase, detail?: string, progress?: { loaded: number; total: number }): void;
 }
 
+export interface RunMemory {
+  /** The most memory in use, in bytes. */
+  peakBytes: number;
+  /** The sandbox's cap: 256 MB for a C or C++ program, Python's heap limit for Python. */
+  limitBytes: number;
+  /** Python: the figure is the interpreter's, which the program shares and which outlives the run. */
+  shared?: true;
+}
+
 export interface RunResult {
   status: RunStatus;
   exitCode: number | null;
@@ -157,6 +166,8 @@ export interface RunResult {
    */
   written?: WorkspaceFile[];
   ms: { build?: number; run?: number };
+  /** Memory the run used, when its worker reported a figure that can be true (core/run-memory.ts). */
+  memory?: RunMemory;
   /**
    * The lines the run file's own code ran, for the flowchart's run trace: every Python run, and a
    * C/C++ run with steps (RunRequest.steps).

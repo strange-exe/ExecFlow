@@ -82,6 +82,8 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
 
   let exitCode = 0;
   let crash: string | undefined;
+  // Read after the run: WebAssembly memory only grows, so its size then is the program's peak.
+  let memory: WebAssembly.Memory | undefined;
   // A run with steps without a shared buffer: the host writes here, and it goes back with "done".
   const ownSteps = data.steps && !data.steps.buffer ? new ArrayBuffer(STEPS_BYTES) : null;
   try {
@@ -92,7 +94,8 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
     const imports = importObject(module, host);
     if (data.steps) bindStepsImports(imports, createStepsHost(data.steps.buffer ?? ownSteps!, data.steps));
     const instance = new WebAssembly.Instance(module, imports);
-    host.bind(instance.exports.memory as WebAssembly.Memory);
+    memory = instance.exports.memory as WebAssembly.Memory;
+    host.bind(memory);
     (instance.exports._start as () => void)();
   } catch (e) {
     if (e instanceof Exit) exitCode = e.code;
@@ -103,5 +106,6 @@ self.onmessage = async ({ data }: MessageEvent<ToProgram>) => {
   const changed = fs.changes().filter((f) => f.bytes.length <= MAX_WRITTEN_BYTES).slice(0, MAX_WRITTEN);
   post({
     type: "done", exitCode, crash, truncated, ms: performance.now() - t0 - host.inputWaitMs, written: changed, ...(ownSteps ? { steps: ownSteps } : {}),
+    ...(memory ? { memoryBytes: memory.buffer.byteLength } : {}),
   }, [...changed.map((f) => f.bytes.buffer), ...(ownSteps ? [ownSteps] : [])]);
 };

@@ -7,6 +7,9 @@ import type { BuildUnit, CLang } from "./program";
 
 export type { BuildUnit, CLang };
 
+/** The most memory a C or C++ program may use: the linker's --max-memory, and the limit the run header names. */
+export const PROGRAM_MEMORY_BYTES = 256 * 1024 * 1024;
+
 export type ToCompiler =
   | { type: "check" }
   | { type: "download" }
@@ -103,6 +106,8 @@ export type FromProgram =
       truncated: boolean;
       /** Run time, excluding time spent waiting for the user's input. */
       ms: number;
+      /** The program's memory at exit, in bytes: its peak, as WebAssembly memory never shrinks. */
+      memoryBytes?: number;
       /** Files the program created or changed (relative to its folder), at most 21 of at most 1 MiB. */
       written: { path: string; bytes: Uint8Array }[];
       /** A run with steps without a shared buffer: the trace host's own buffer (transferred). */

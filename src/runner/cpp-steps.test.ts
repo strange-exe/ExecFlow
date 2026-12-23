@@ -20,6 +20,7 @@ import { chartFile, ok, withPack } from "../flowchart/fixtures/harness";
 import { traceChart } from "../flowchart/trace";
 import type { RunTrace } from "../core/types";
 import { build, example, exampleStdin, INIT_SOURCE, LINK_FLAGS, linesByCall, langOf, rewrite, runWasm, withClang } from "./__fixtures__/clang-node";
+import { PROGRAM_MEMORY_BYTES } from "./clang-protocol";
 import { DEFAULT_BUILD } from "./cpp-build";
 import { mapColumn, type StepsUnit } from "./cpp-steps-rewrite";
 import { checkTrace, MAX_TRACE_CALLS, TRACE_STEPS } from "./run-trace";
@@ -181,6 +182,8 @@ describe("run with steps: compiled and run", () => {
     const flags = /const LINK_FLAGS = \[([\s\S]*?)\];/.exec(worker)![1];
     const listed = [...flags.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     expect(listed).toEqual(LINK_FLAGS);
+    // The limit the run header names is the one the linker enforces.
+    expect(listed).toContain(`--max-memory=${PROGRAM_MEMORY_BYTES}`);
   });
 
   withCompiler("the 18 flowchart examples: same output as Run, a full trace, and the chart's path from it", async () => {

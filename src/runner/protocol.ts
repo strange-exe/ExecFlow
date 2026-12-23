@@ -152,6 +152,11 @@ export type FromPython =
       outOfMemory: boolean;
       /** Run time, excluding time spent waiting for typed input. */
       ms: number;
+      /**
+       * The interpreter's memory after the run, in bytes. It only grows, and Python stays warm
+       * between runs, so this is the most Python has used since it started, the program included.
+       */
+      memoryBytes?: number;
       /** 1-based lines, 0-based UTF-16 columns (unit "utf16", base 0), workspace-relative paths. */
       diagnostics: ToolDiagnostic[];
       /** Text files the program created or changed under the workspace (at most 20, 1 MiB each). */

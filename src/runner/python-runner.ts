@@ -15,6 +15,7 @@
 
 import type { RunHooks, RunRequest, RunResult, RunStatus, ToolDiagnostic, WorkspaceFile, WsPath } from "../core/types";
 import { parentOf } from "../core/paths";
+import { checkMemory } from "../core/run-memory";
 import { createInputChannel, sendInput } from "./input-channel";
 import type { FromPython, ToPython } from "./protocol";
 import { checkDiagnostics } from "./python-diagnostics";
@@ -437,6 +438,8 @@ export class PythonRunner {
           };
           const trace = checkTrace(data.trace);
           if (trace) result.trace = trace;
+          const memory = checkMemory(data.memoryBytes, HEAP_MB * 1024 * 1024, true);
+          if (memory) result.memory = memory;
           const skipped = Number.isSafeInteger(data.writtenSkipped) ? data.writtenSkipped : 0;
           if (oom) result.message = `Python ran out of memory (its limit is ${HEAP_MB} MB).`;
           else if (skipped > 0) result.message = `The program also wrote ${skipped} file${skipped > 1 ? "s" : ""} that can't be saved to your files (not text, larger than 1 MB, or more than 20 files).`;

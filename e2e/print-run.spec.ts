@@ -146,7 +146,7 @@ test("2: a file that ran prints its input, its output as the panel showed it wit
     // Monospace like the code, and wrapped like its long lines.
     expect(await outputRows(page, "lab.py").first().evaluate((td) => [getComputedStyle(td).whiteSpace, getComputedStyle(td).fontFamily === getComputedStyle(document.querySelector(".print-table:not(.print-out) .print-c")!).fontFamily])).toEqual(["pre-wrap", true]);
     // The result, with its date and time.
-    await expect(sheet(page, "lab.py").locator(".print-run-result")).toHaveText(/^Result: Finished, exit code 0, ran in \d+(\.\d)? (ms|s)\. Run on .*\d{4}.*\d{1,2}:\d{2}.*\.$/);
+    await expect(sheet(page, "lab.py").locator(".print-run-result")).toHaveText(/^Result: Finished, exit code 0, ran in \d+(\.\d)? (ms|s), Python used \d+ MB of 512 MB\. Run on.*\d{4}.*\d{1,2}:\d{2}.*\.$/);
     // Rows and headings are never cut from what follows across a page.
     expect(await outputRows(page, "lab.py").first().evaluate((td) => getComputedStyle(td.closest("tr")!).breakInside)).toBe("avoid");
     expect(await sheet(page, "lab.py").locator("h2").evaluate((el) => getComputedStyle(el).breakAfter)).toBe("avoid");

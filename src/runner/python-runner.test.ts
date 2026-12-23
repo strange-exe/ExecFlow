@@ -114,6 +114,18 @@ describe("PythonRunner", () => {
     expect(workers.at(-1)!.runs.at(-1)!.args).toEqual([]);
   });
 
+  it("keeps Python's memory figure with its limit, marked as the interpreter's, and drops one that can't be true", async () => {
+    let next: unknown = 48 * 1024 * 1024;
+    const { runner } = setUp((w) => w.emit(done({ memoryBytes: next } as Partial<Extract<FromPython, { type: "done" }>>)));
+    const memory = (await runner.run(request(), hooks())).memory;
+    expect(memory).toMatchObject({ peakBytes: 48 * 1024 * 1024, shared: true });
+    expect(memory!.limitBytes).toBeGreaterThanOrEqual(memory!.peakBytes);
+    for (const bad of [undefined, -1, 1.5, 2 ** 50, "50331648"]) {
+      next = bad;
+      expect((await runner.run(request(), hooks())).memory, String(bad)).toBeUndefined();
+    }
+  });
+
   it("runs from the entry's folder", async () => {
     const { runner, workers } = setUp((w) => w.emit(done()));
     await runner.run(request({ entry: "week1/main.py", files: [{ path: "week1/main.py", text: "" }] }), hooks());

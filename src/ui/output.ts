@@ -8,6 +8,7 @@
 // at 600, so colour is never the only signal.
 import { detectLanguage } from "../core/languages";
 import { nameOf } from "../core/paths";
+import { memoryWords } from "../core/run-memory";
 import type { RunPhase, RunResult, RunStatus, WsPath } from "../core/types";
 import type { RunArgsStore } from "../runner/run-args";
 import type { ArgsField, RunArgs } from "./args-field";
@@ -588,6 +589,7 @@ export class OutputView {
     if (showsExitCode(result)) parts.push(fact(`exit code ${result.exitCode}`));
     if (result.ms.build !== undefined) parts.push(fact(`built in ${formatMs(result.ms.build)}`));
     if (result.ms.run !== undefined) parts.push(fact(`ran in ${formatMs(result.ms.run)}`));
+    if (result.memory) parts.push(fact(memoryWords(result.memory)));
     this.receipt.dataset.status = result.status;
     this.receipt.replaceChildren(...parts);
     this.receipt.hidden = false;

@@ -318,6 +318,20 @@ let booting: Promise<Runtime> | undefined;
 let inputChannel: SharedArrayBuffer | null = null;
 let interruptFlag: Uint8Array | null = null;
 
+/**
+ * The interpreter's WebAssembly memory, for the run header. The program can reach this object
+ * (import pyodide_js) and put anything there, so a figure is only passed on when it is a number,
+ * and the page checks it again against Python's limit (core/run-memory.ts).
+ */
+function heapBytes(py: PyodideAPI): { memoryBytes?: number } {
+  try {
+    const length = (py as unknown as { _module?: { HEAPU8?: { length?: unknown } } })._module?.HEAPU8?.length;
+    return typeof length === "number" ? { memoryBytes: length } : {};
+  } catch {
+    return {};
+  }
+}
+
 function done(msg: Partial<Extract<FromPython, { type: "done" }>>) {
   flush();
   post({ type: "done", exitCode: 1, interrupted: false, recycle: false, outOfMemory: false, ms: 0, diagnostics: [], written: [], writtenSkipped: 0, ...msg });
@@ -411,6 +425,7 @@ function run(rt: Runtime, data: Extract<ToPython, { type: "run" }>) {
     recycle: result.recycle !== false || fsTotal > FS_KEEP,
     outOfMemory: result.oom === true,
     ms,
+    ...heapBytes(rt.py),
     diagnostics: fromPythonJson(result.diagnostics, known),
     written: written.written,
     writtenSkipped: written.skipped,
