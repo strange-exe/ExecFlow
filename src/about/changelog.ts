@@ -21,10 +21,18 @@ export interface Release {
 export const CHANGELOG: readonly Release[] = [
   {
     version: "0.38.0",
-    date: "2026-12-18",
+    date: "2026-12-23",
     title: "Six more theme families",
     items: [
       { kind: "added", text: "Six more theme families in Settings, from their published palettes: SynthWave '84, Cobalt2, Winter is Coming (Dark Blue, Dark Black and Light), Aura (Dark and Soft Dark), Andromeda, and Sonokai (Default, Atlantis, Andromeda, Shusia, Maia and Espresso)." },
+    ],
+  },
+  {
+    version: "0.37.1",
+    date: "2026-12-19",
+    title: "A Python program can no longer send messages to its own runner",
+    items: [
+      { kind: "fixed", text: "A Python program could send a message to the part of ExecFlow that runs it, as if the page had sent it. It could make input() fail this way. Those messages are now ignored, so only the page can tell Python what to run." },
     ],
   },
   {
