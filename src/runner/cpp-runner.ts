@@ -11,6 +11,7 @@ import { checkBuildOptions, includeClosure } from "./cpp-build";
 import { cppHints } from "./hints";
 import { createOutputTail, readOutputTail } from "./cpp-output-tail";
 import { createStepsBuffer, readStepsTrace } from "./cpp-steps-trace";
+import { checkValuesMap, createValuesBuffer } from "./cpp-steps-values";
 import { checkTrace } from "./run-trace";
 import { createInputChannel, sendInput } from "./input-channel";
 import { leaveOutUnused, planProgram, type ProgramPlan } from "./program";
@@ -359,28 +360,54 @@ export class CppRunner {
 
     // ---- Run with steps only: the instrumented build, after the plain one gave the user's errors and
     // warnings. If it can't be had, the plain program runs and the result says why (stepsUnavailable). ----
+    // With values (asked for on its own): that build first; if it can't be had, steps alone, and if
+    // those can't either, the plain program (valuesUnavailable, then stepsUnavailable).
     let wasm = finished.wasm!;
     let steps: BuiltSteps | null = null;
     let stepsUnavailable: string | undefined;
-    if (req.steps) {
-      const traced = await this.build(req, finalPlan, hooks, cancelled, true);
-      if (traced === "stopped") {
-        this.active = null;
-        return { status: "stopped", exitCode: null, diagnostics: [], skipped: finalPlan.skipped, ms: { build: performance.now() - started } };
-      }
+    let valuesUnavailable: string | undefined;
+    const stoppedResult = (): RunResult => {
+      this.active = null;
+      return { status: "stopped", exitCode: null, diagnostics: [], skipped: finalPlan.skipped, ms: { build: performance.now() - started } };
+    };
+    /** One instrumented build: the program and its map, "stopped", or why it can't be had. */
+    const instrumented = async (values: boolean): Promise<{ wasm: Uint8Array; steps: BuiltSteps } | "stopped" | string> => {
+      const what = values ? "the build with values" : "the build with steps";
+      const traced = await this.build(req, finalPlan, hooks, cancelled, values ? "values" : "steps");
+      if (traced === "stopped") return "stopped";
       if (typeof traced === "string") {
         replaced = true;
-        stepsUnavailable = "the build with steps took too long";
-      } else {
-        if (traced.recycle) recycleAfter = true;
-        const map = traced.ok ? checkStepsMap(traced.steps) : null;
-        if (traced.ok && traced.wasm && map) {
-          wasm = traced.wasm;
-          steps = map;
-        } else {
-          stepsUnavailable = traced.ok ? "the build with steps sent no usable step map"
-            : traced.stepsError || (traced.internalError ? `the build with steps crashed (${traced.internalError})` : "the build with steps failed");
-        }
+        return `${what} took too long`;
+      }
+      if (traced.recycle) recycleAfter = true;
+      const map = traced.ok ? checkStepsMap(traced.steps, values) : null;
+      if (traced.ok && traced.wasm && map) return { wasm: traced.wasm, steps: map };
+      return traced.ok ? `${what} sent no usable step map`
+        : traced.stepsError || (traced.internalError ? `${what} crashed (${traced.internalError})` : `${what} failed`);
+    };
+    if (req.steps) {
+      let got = req.values ? await instrumented(true) : null;
+      if (got === "stopped") return stoppedResult();
+      if (typeof got === "string") {
+        valuesUnavailable = got;
+        // A build that took too long replaced the compiler: wait for the new one before the next.
+        if (replaced) {
+          const early = await this.whenCompilerReady(hooks, cancelled, () => stopped);
+          if (early?.status === "stopped") return stoppedResult();
+          if (early) got = early.message ?? "the compiler couldn't start again";
+          else {
+            replaced = false;
+            this.setState("running");
+            got = null;
+          }
+        } else got = null;
+      }
+      if (got === null) got = await instrumented(false);
+      if (got === "stopped") return stoppedResult();
+      if (typeof got === "string") stepsUnavailable = got;
+      else {
+        wasm = got.wasm;
+        steps = got.steps;
       }
     }
 
@@ -405,6 +432,7 @@ export class CppRunner {
       const result: RunResult = {
         ...run.result, diagnostics, skipped: finalPlan.skipped, ...left, ms: { build: buildMs, run: run.result.ms.run },
         ...(stepsUnavailable ? { stepsUnavailable } : {}),
+        ...(valuesUnavailable ? { valuesUnavailable } : {}),
       };
       if (each(index, result) === false) stoppedAll = true;
     }
@@ -447,7 +475,7 @@ export class CppRunner {
     return null;
   }
 
-  private build(req: RunRequest, plan: ProgramPlan, hooks: RunHooks, cancelled: Promise<StopReason>, steps = false): Promise<Built | "timeout" | "pch-timeout" | "stopped"> {
+  private build(req: RunRequest, plan: ProgramPlan, hooks: RunHooks, cancelled: Promise<StopReason>, steps: false | "steps" | "values" = false): Promise<Built | "timeout" | "pch-timeout" | "stopped"> {
     const id = this.nextId++;
     const compiler = this.compiler;
     return new Promise((resolve) => {
@@ -496,8 +524,12 @@ export class CppRunner {
       void cancelled.then(() => done("stopped"));
       arm();
       const { options } = checkBuildOptions(req.build);
-      // A normal Run's message is exactly as before: `steps` is only ever added for a run with steps.
-      this.send({ type: "build", id, root: plan.root, files: plan.mounted, units: plan.units, options, ...(steps ? { steps: true as const } : {}) });
+      // A normal Run's message is exactly as before: `steps` is only ever added for a run with steps,
+      // and `values` only for one with values.
+      this.send({
+        type: "build", id, root: plan.root, files: plan.mounted, units: plan.units, options,
+        ...(steps ? { steps: true as const } : {}), ...(steps === "values" ? { values: true as const } : {}),
+      });
     });
   }
 
@@ -530,9 +562,14 @@ export class CppRunner {
     // Without cross-origin isolation the worker sends its own buffer back with "done".
     const stepsBuffer = steps ? createStepsBuffer() : null;
     let returnedSteps: ArrayBuffer | null = null;
+    // A run with values: the variables' records, the same way.
+    const valuesBuffer = steps?.values ? createValuesBuffer() : null;
+    let returnedValues: ArrayBuffer | null = null;
     const readTrace = () => {
       const buffer = stepsBuffer ?? returnedSteps;
-      return steps && buffer ? readStepsTrace(buffer, steps.codes, steps.lines) : undefined;
+      const records = valuesBuffer ?? returnedValues;
+      const values = steps?.values && records ? { buffer: records, map: steps.values } : null;
+      return steps && buffer ? readStepsTrace(buffer, steps.codes, steps.lines, values) : undefined;
     };
     return new Promise((resolve) => {
       let reason: StopReason | null = null;
@@ -609,6 +646,7 @@ export class CppRunner {
         }
         if (data.type !== "done") return;
         if (steps && !stepsBuffer && data.steps instanceof ArrayBuffer) returnedSteps = data.steps;
+        if (steps?.values && !valuesBuffer && data.values instanceof ArrayBuffer) returnedValues = data.values;
         memory = checkMemory(data.memoryBytes, PROGRAM_MEMORY_BYTES);
         if (data.truncated) return stop("output-limit");
         const written = acceptWritten(plan.root, data.written);
@@ -620,7 +658,12 @@ export class CppRunner {
         type: "run", wasm, stdin: req.stdin, outputCap: req.limits.outputCap * 4, input, tail,
         // argv[0] is the program's name (main.c runs as "main"), then the Arguments field's words.
         args: [splitExtension(nameOf(plan.entry)).stem, ...(req.args ?? [])], files: folderFiles,
-        ...(steps ? { steps: { buffer: stepsBuffer, codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines } } : {}),
+        ...(steps ? {
+          steps: {
+            buffer: stepsBuffer, codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines,
+            ...(steps.values ? { values: { buffer: valuesBuffer, map: steps.values } } : {}),
+          },
+        } : {}),
       };
       // The program is copied, not transferred, so it can be handed to a replacement worker
       // if the first one fails to start (see START_ATTEMPTS).
@@ -656,13 +699,20 @@ export class CppRunner {
 /** Lines a step map may name (flowchart/trace.ts reads lines below 2^21). */
 const MAX_STEPS_LINES = 2 ** 21;
 
-/** A build's step map, checked like a trace's codes (run-trace.ts); null when anything is off. */
-export function checkStepsMap(raw: unknown): BuiltSteps | null {
+/**
+ * A build's step map, checked like a trace's codes (run-trace.ts); null when anything is off. With
+ * `values` (a build with values) its table of variables must check out too (cpp-steps-values.ts);
+ * without, any table it sent is dropped.
+ */
+export function checkStepsMap(raw: unknown, values = false): BuiltSteps | null {
   const map = raw as Partial<BuiltSteps> | null | undefined;
   const lines = map?.lines;
   if (typeof lines !== "number" || !Number.isSafeInteger(lines) || lines < 1 || lines >= MAX_STEPS_LINES) return null;
   const checked = checkTrace({ codes: map?.codes, calls: new Int32Array(0), events: new Int32Array(0) });
-  return checked ? { codes: checked.codes, lines } : null;
+  if (!checked) return null;
+  if (!values) return { codes: checked.codes, lines };
+  const table = checkValuesMap(map?.values, checked.codes.length, lines);
+  return table ? { codes: checked.codes, lines, values: table } : null;
 }
 
 /** The program's units and the user headers they include (not other programs or skipped files). */

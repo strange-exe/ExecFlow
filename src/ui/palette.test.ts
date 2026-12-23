@@ -154,6 +154,28 @@ describe("the commands", () => {
     expect(runSteps).toHaveBeenCalledOnce();
   });
 
+  it("offers Run with steps and values beside it, for the same files, as its own command (Run with steps stays without values)", () => {
+    const runSteps = vi.fn();
+    const runStepsValues = vi.fn();
+    const list = (path: string | null, running = false) => buildCommands(api({ activePath: () => path, running: () => running, act: { runSteps, runStepsValues } }));
+    const find = (path: string | null, running = false) => list(path, running).find((c) => c.id === "run-steps-values");
+    for (const path of ["lab/main.c", "a.cpp"]) expect(find(path), path).toBeDefined();
+    for (const path of ["main.py", "util.h", null]) expect(find(path), String(path)).toBeUndefined();
+    expect(find("main.c", true)).toBeUndefined();
+    const ordered = ids(list("main.c"));
+    expect(ordered.indexOf("run-steps-values")).toBe(ordered.indexOf("run-steps") + 1);
+    const command = find("main.c")!;
+    expect(command.label).toBe("Run with steps and values");
+    expect(command.group).toBe("Run");
+    expect(command.keys).toBeUndefined();
+    command.run(OPENER);
+    expect(runStepsValues).toHaveBeenCalledOnce();
+    expect(runSteps).not.toHaveBeenCalled();
+    list("main.c").find((c) => c.id === "run-steps")!.run(OPENER);
+    expect(runSteps).toHaveBeenCalledOnce();
+    expect(runStepsValues).toHaveBeenCalledOnce();
+  });
+
   it("offers the boards' layout from 1100 px only, each named by what it will do, and Full screen where the browser can", () => {
     const none = ids(buildCommands(api()));
     for (const id of ["chart-board", "output-place", "focus-code", "full-screen"]) expect(none, id).not.toContain(id);

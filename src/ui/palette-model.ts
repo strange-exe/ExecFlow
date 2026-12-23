@@ -135,6 +135,8 @@ export interface PaletteApi {
     run(): void;
     /** C and C++: run the open file again, traced ("Run with steps"). */
     runSteps(): void;
+    /** C and C++: the same, with the variables' values too ("Run with steps and values"). */
+    runStepsValues(): void;
     stop(): void;
     save(): void;
     open(path: string): void;
@@ -257,7 +259,11 @@ export function buildCommands(api: PaletteApi): PaletteCommand[] {
   else add("run", "Run", "Run the open file", () => api.act.run(), k.run, "start execute");
   // C and C++ are traced only on request (the owner's option 1, 2026-12-17); no shortcut of its own.
   const active = api.activePath();
-  if (!api.running() && active && /\.(c|cpp|cc|cxx|c\+\+)$/i.test(active)) add("run-steps", "Run", "Run with steps", () => api.act.runSteps(), undefined, "step through trace flowchart path");
+  if (!api.running() && active && /\.(c|cpp|cc|cxx|c\+\+)$/i.test(active)) {
+    add("run-steps", "Run", "Run with steps", () => api.act.runSteps(), undefined, "step through trace flowchart path");
+    // Values are a choice of their own (off by default): their own command, never folded into the one above.
+    add("run-steps-values", "Run", "Run with steps and values", () => api.act.runStepsValues(), undefined, "step through trace variables watch");
+  }
   // Restart Python waits for the run to end, as its button does (disabled while running).
   if (api.python() && !api.running()) add("restart-python", "Run", "Restart Python", () => api.act.restartPython(), undefined, "reset");
   add("clear-output", "Run", "Clear the output", () => api.act.clearOutput(), undefined, "console erase");

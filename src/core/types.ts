@@ -113,6 +113,11 @@ export interface RunRequest {
    * A normal Run never sets it, and is then built and run exactly as before.
    */
   steps?: boolean;
+  /**
+   * With `steps` only: the variables' values too (asked for on its own, off by default). Without
+   * it a run with steps is built exactly as before values existed.
+   */
+  values?: boolean;
 }
 
 /** One run's own input when the same program runs several times (practice checks): RunRequest's stdin and args. */
@@ -178,6 +183,11 @@ export interface RunResult {
    * Why, for a bug report (never shown as an error: it may refer to code the user didn't write).
    */
   stepsUnavailable?: string;
+  /**
+   * C/C++ run with steps and values only: the values couldn't be had, so it ran with steps alone
+   * (or, if those failed too, plain, with stepsUnavailable). Why, for a bug report, as above.
+   */
+  valuesUnavailable?: string;
 }
 
 /**

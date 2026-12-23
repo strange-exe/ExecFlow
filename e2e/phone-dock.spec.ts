@@ -262,6 +262,18 @@ test("a C file's one sentence and Run with steps show on a phone, in the run row
   expect(overlaps(w, runBox), "Run is clear of the sentence").toBe(false);
   expect(overlaps(o, runBox), "Run is clear of the button").toBe(false);
   expect(o.height, "a phone's 44 px target").toBeGreaterThanOrEqual(44);
+  // "With values" beside it: whole, clear of Run, a 44 px target; ticked, its sentence is whole too.
+  const values = page.locator("#run-steps .run-steps-values");
+  await expect(values).toBeInViewport();
+  const v = await box(values);
+  expect(overlaps(v, runBox), "Run is clear of the box").toBe(false);
+  expect(v.height, "a phone's 44 px target").toBeGreaterThanOrEqual(44);
+  await page.getByRole("checkbox", { name: "With values" }).check();
+  const caveat = page.locator("#run-steps-caveat");
+  await expect(caveat).toBeInViewport();
+  expect(await caveat.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), "the sentence is whole").toBe(true);
+  expect(overlaps(await box(caveat), await box(page.locator("#run-button"))), "Run is clear of the sentence").toBe(false);
+  expect(await words.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "the first sentence is still whole").toBe(true);
 });
 
 test("with the keyboard open the dock hides and the run row is a 56 px accessory bar; Run closes the keyboard and the code stays", async ({ page }) => {

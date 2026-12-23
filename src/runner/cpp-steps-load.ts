@@ -7,7 +7,7 @@ import { FLOWCHART_DIR, MAX_PACK_FILE_BYTES } from "../flowchart/pack";
 import { readCapped } from "../flowchart/read-capped";
 import { rewriteForSteps, type StepsUnit } from "./cpp-steps-rewrite";
 
-export { mapColumn, STEPS_PRELUDE, STEPS_PRELUDE_PATH, type StepsUnit } from "./cpp-steps-rewrite";
+export { mapColumn, STEPS_PRELUDE, STEPS_PRELUDE_PATH, stepsPrelude, type StepsUnit } from "./cpp-steps-rewrite";
 
 let failedBefore = false;
 const engine = new FlowEngine(async (file) => {
@@ -16,8 +16,8 @@ const engine = new FlowEngine(async (file) => {
   return readCapped(res, MAX_PACK_FILE_BYTES);
 });
 
-/** The run file's rewrite, or why there is none (kept for a bug report, never shown as an error). */
-export async function rewriteUnit(lang: "c" | "cpp", text: string): Promise<StepsUnit | string> {
+/** The run file's rewrite (`values`: with the variables), or why there is none (kept for a bug report, never shown as an error). */
+export async function rewriteUnit(lang: "c" | "cpp", text: string, values = false): Promise<StepsUnit | string> {
   try {
     await engine.prepare(lang);
   } catch (e) {
@@ -25,7 +25,7 @@ export async function rewriteUnit(lang: "c" | "cpp", text: string): Promise<Step
     return `the ${lang === "cpp" ? "C++" : "C"} grammar couldn't be loaded (${e instanceof Error ? e.message : String(e)})`;
   }
   try {
-    return engine.withTree(lang, text, (root) => rewriteForSteps(root, text, lang === "cpp")) ?? "the file is too big, or took too long, to read for steps";
+    return engine.withTree(lang, text, (root) => rewriteForSteps(root, text, lang === "cpp", values)) ?? "the file is too big, or took too long, to read for steps";
   } catch (e) {
     return `the rewrite failed (${e instanceof Error ? e.message : String(e)})`;
   }

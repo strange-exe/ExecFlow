@@ -348,8 +348,9 @@ async function stepsFor(msg: BuildMsg) {
   const steps = await import("../runner/cpp-steps-load");
   const entry = msg.units[0];
   const text = msg.files.find((f) => f.path === entry?.path)?.text;
-  const unit = entry && text !== undefined ? await steps.rewriteUnit(entry.lang, text) : "the run file isn't in the build";
-  return { steps, unit };
+  const values = msg.values === true;
+  const unit = entry && text !== undefined ? await steps.rewriteUnit(entry.lang, text, values) : "the run file isn't in the build";
+  return { steps, unit, values };
 }
 
 async function build(msg: BuildMsg) {
@@ -371,7 +372,7 @@ async function build(msg: BuildMsg) {
   if (traced && stepsUnit && stepsEntry !== null) {
     const at = memfsPath(stepsEntry, MOUNT);
     for (const file of workspace) if (file[0] === at) file[1] = enc.encode(stepsUnit.text);
-    workspace.push([traced.steps.STEPS_PRELUDE_PATH, enc.encode(traced.steps.STEPS_PRELUDE)]);
+    workspace.push([traced.steps.STEPS_PRELUDE_PATH, enc.encode(traced.steps.stepsPrelude(traced.values))]);
   }
   const byPath = new Map(msg.files.map((f) => [f.path, f]));
   const map = workspaceMap(hashes.keys(), MOUNT);
@@ -459,7 +460,9 @@ async function build(msg: BuildMsg) {
     // A build with steps sends no diagnostics: what worked gives the page the step map, what didn't
     // gives a reason for a bug report (in the user's own columns where it can), and the program runs plain.
     const steps = traced && stepsUnit
-      ? rest.ok ? { diagnostics: [], steps: { codes: stepsUnit.codes, lines: stepsUnit.lines } } : { diagnostics: [], stepsError: stepsReason(rest.diagnostics, internalError) }
+      ? rest.ok
+        ? { diagnostics: [], steps: { codes: stepsUnit.codes, lines: stepsUnit.lines, ...(traced.values && stepsUnit.values ? { values: stepsUnit.values } : {}) } }
+        : { diagnostics: [], stepsError: stepsReason(rest.diagnostics, internalError) }
       : {};
     post({ type: "built", id: msg.id, compileMs, compiled, reused, recycle: !!internalError, ...(internalError ? { internalError } : {}), ...rest, ...steps }, transfer);
   };

@@ -1769,6 +1769,13 @@ input.switch {
    it keeps its whole name while the sentence gives way). As tall as the step keys: --tool, 44 px on
    a touch screen or a phone. */
 .run-steps-offer { flex: none; min-height: var(--tool); margin-left: var(--s2); font-size: 12px; white-space: nowrap; }
+/* "With values" after it: the app's native checkbox (18 px with its 3 px margin, a 24 px target),
+   the whole label clickable and as tall as the button. Ticked, the one sentence on what values
+   change goes on a line of its own under them, wrapping as it needs: it is never cut off. */
+.run-steps-values { display: inline-flex; flex: none; align-items: center; gap: 2px; min-height: var(--tool); margin-left: var(--s1); color: var(--text); font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; }
+.run-steps-caveat { flex: 1 0 100%; min-width: 0; margin: 0 0 var(--s1); color: var(--text-secondary); font-size: 12px; line-height: 16px; }
+.run-steps:has(> .run-steps-caveat:not([hidden])) { flex-wrap: wrap; }
+.run-steps:has(> .run-steps-caveat:not([hidden])) > .run-steps-words { flex: 1 1 0; white-space: normal; }
 /* (.run-stepper, not .stepper: that is Settings' font-size stepper, a bordered box.) */
 /* An 8 px gap: a pressed key's focus ring (2 px out, 2 px wide) stays off the count beside it. */
 .run-stepper { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
@@ -1797,6 +1804,11 @@ input.switch {
 .run-var-eq { flex: none; color: var(--text-secondary); white-space: pre; }
 .run-var-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-vars-note { margin: 0; color: var(--text-secondary); font-family: var(--font-ui); }
+/* A C or C++ run with steps but no values: "Run again with values" after the note, then the
+   sentence on what values change on a line of its own under them. */
+.run-vars:has(> .run-vars-caveat:not([hidden])) { flex-wrap: wrap; row-gap: 0; }
+.run-vars-again { flex: none; min-height: var(--tool); font: 12px/16px var(--font-ui); white-space: nowrap; }
+.run-vars-caveat { flex: 1 0 100%; min-width: 0; margin: 0 0 var(--s1); color: var(--text-secondary); font-family: var(--font-ui); }
 /* A value that changed at this step: a dot after it in the step's colour (the current tick's), a
    shape with ", changed" for screen readers (run-stepper.ts); the chip itself stays neutral, so the
    mark never reads as an error. */
@@ -1961,6 +1973,9 @@ input.switch {
   /* The stepper at the strip's end (48 px, so the strip's first row keeps its height); the variables
      a row of their own under the strip's row, edge to edge on the code's ground under a hairline. */
   .run-strip > .run-steps { flex: 0 1 auto; height: var(--h-strip); margin-left: auto; }
+  /* With values ticked, the sentence on what they change needs a line of its own: the stepper's
+     row grows to hold it (and the sentence before it may wrap) rather than cut either off. */
+  .run-strip > .run-steps:has(> .run-steps-caveat:not([hidden])) { flex-basis: 100%; height: auto; min-height: var(--h-strip); padding-block: var(--s1); }
   .run-strip > .run-vars { flex: 1 0 calc(100% + 2 * var(--s3)); margin: 0 calc(-1 * var(--s3)); padding: var(--s1) var(--s3); background: var(--bg); box-shadow: inset 0 1px 0 var(--divider); }
   .workbench[data-open="false"] .run-strip > :is(.run-steps, .run-vars) { display: none; }
   /* The run's outcome at the console head's end (layout.ts): one line, quiet, before its tools. */
@@ -2386,6 +2401,13 @@ input.switch {
      pushed the problems count to a second row, and the chart lost 44 px. */
   .run-strip:has(> .run-steps[data-state="words"]) > .runtime > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .run-strip .run-steps-words { padding-block: var(--s2); font-size: var(--fs-2); line-height: var(--lh-2); white-space: normal; overflow: visible; }
+  /* C and C++: the sentence keeps a readable measure; "Run with steps" and "With values" go under
+     it when the row can't hold all three (at 390 px it can't: the sentence was one word a line). */
+  .run-strip > .run-steps[data-state="words"] { flex-wrap: wrap; }
+  .run-strip > .run-steps[data-state="words"] > .run-steps-words { flex: 1 1 0; min-width: 12em; }
+  .run-strip .run-steps-offer { margin-left: 0; margin-right: var(--s2); }
+  .run-strip .run-steps-values { min-height: var(--tool); font-size: var(--fs-2); }
+  .run-strip .run-steps-caveat { font-size: var(--fs-2); line-height: var(--lh-2); }
   /* With steps the row is the stepper's; with the sentence the runtime's "ready" steps aside (a
      failure or a download still shows). The problems count shows with the sentence or alone. */
   .workbench:not([data-keyboard="open"]) .run-strip:has(> .run-steps[data-state="steps"]) > :is(.runtime, .problems-count) { display: none; }

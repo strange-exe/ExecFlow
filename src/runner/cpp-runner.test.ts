@@ -3,6 +3,7 @@ import type { RunHooks, RunRequest, ToolDiagnostic } from "../core/types";
 import type { FromCompiler, FromProgram } from "./clang-protocol";
 import { TailWriter } from "./cpp-output-tail";
 import { createStepsHost, STEPS_BYTES } from "./cpp-steps-trace";
+import { VALUES_BYTES, type StepsValues } from "./cpp-steps-values";
 import { acceptWritten, BOOT_TIMEOUT_MS, CppRunner, crashMessage, PCH_TIMEOUT_MS, STEP_TIMEOUT_MS, summarize } from "./cpp-runner";
 import { UPDATE_FOR_CPP } from "./wasm-features";
 
@@ -790,6 +791,207 @@ describe("Run with steps (C/C++, the owner's option 1: only on request)", () => 
     expect(r.status).toBe("stopped");
     expect(busy.terminated).toBe(true);
     expect(compilers.length).toBe(2);
+  });
+
+  // ---- with values (asked for on its own, off by default) ----
+  const VALUES: StepsValues = { vars: [[{ name: "n", flags: 0 }], []], rows: [[3, 1, 0, 0, 4, 1, 0, 0], []] };
+  type RunSteps = { buffer: SharedArrayBuffer | null; codes: number; untraced: number[]; lines: number; values?: { buffer: SharedArrayBuffer | null; map: StepsValues } };
+  /** The program worker's side of a run with values: n = 5 at line 3, 6 at line 4. */
+  function program(run: RunSteps, own?: { steps: ArrayBuffer; values: ArrayBuffer }) {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    const ints = new Int32Array(memory.buffer);
+    const host = createStepsHost(run.buffer ?? own!.steps, run, run.values ? { buffer: run.values.buffer ?? own!.values, map: run.values.map } : undefined);
+    host.bindMemory(memory);
+    host.enter(0);
+    ints[256] = 5;
+    host.decl(0, 1024, 4, 1);
+    host.line(3);
+    ints[256] = 6;
+    host.line(4);
+    host.leave(-1);
+  }
+
+  it("steps without values: the build and the run messages are exactly as before values existed", async () => {
+    vi.stubGlobal("crossOriginIsolated", true);
+    const { runner, compiler, programs } = await ready();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: false }, hooks().h);
+    await tick();
+    compiler().reply(ok(builds(compiler())[0].id, PLAIN_WASM));
+    await tick();
+    const traced = builds(compiler())[1];
+    expect(Object.keys(traced).sort()).toEqual(["files", "id", "options", "root", "steps", "type", "units"]);
+    // A table sent anyway is dropped: a run with steps only never records values.
+    compiler().reply(ok(traced.id, STEPS_WASM, { steps: { codes: CODES, lines: 12, values: VALUES } }));
+    await tick();
+    const p = running(programs);
+    const run = p.last("run") as { steps: RunSteps };
+    expect(Object.keys(run.steps).sort()).toEqual(["buffer", "codes", "lines", "untraced"]);
+    program(run.steps);
+    p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    const r = await done;
+    expect(r.trace!.values).toBeUndefined();
+    expect(r.valuesUnavailable).toBeUndefined();
+  });
+
+  it("with values: one build with steps and values, the table to the program worker, and the values read from the shared buffer", async () => {
+    vi.stubGlobal("crossOriginIsolated", true);
+    const { runner, compiler, programs } = await ready();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+    await tick();
+    const [plain] = builds(compiler());
+    expect("values" in plain).toBe(false);
+    compiler().reply(ok(plain.id, PLAIN_WASM));
+    await tick();
+    const traced = builds(compiler())[1] as { id: number; steps?: true; values?: true };
+    expect(traced.steps).toBe(true);
+    expect(traced.values).toBe(true);
+    compiler().reply(ok(traced.id, STEPS_WASM, { steps: { codes: CODES, lines: 12, values: VALUES } }));
+    await tick();
+    const p = running(programs);
+    const run = p.last("run") as { wasm: Uint8Array; steps: RunSteps };
+    expect(run.wasm).toBe(STEPS_WASM);
+    expect(run.steps.values!.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(run.steps.values!.map).toEqual(VALUES);
+    program(run.steps);
+    p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    const r = await done;
+    expect(builds(compiler())).toHaveLength(2);
+    expect(r.valuesUnavailable).toBeUndefined();
+    expect(r.trace!.values).toEqual({ names: ["n"], texts: ["5", "6"], deltas: Int32Array.from([0, 0, 0, 1, 0, 1]), cut: null });
+  });
+
+  it("with values, without cross-origin isolation: the worker's own records buffer comes back with \"done\"", async () => {
+    vi.stubGlobal("crossOriginIsolated", false);
+    const { runner, compiler, programs } = await ready();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+    await tick();
+    compiler().reply(ok(builds(compiler())[0].id, PLAIN_WASM));
+    await tick();
+    compiler().reply(ok(builds(compiler())[1].id, STEPS_WASM, { steps: { codes: CODES, lines: 12, values: VALUES } }));
+    await tick();
+    const p = running(programs);
+    const run = p.last("run") as { steps: RunSteps };
+    expect(run.steps.values!.buffer).toBeNull();
+    const own = { steps: new ArrayBuffer(STEPS_BYTES), values: new ArrayBuffer(VALUES_BYTES) };
+    program(run.steps, own);
+    p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [], steps: own.steps, values: own.values });
+    const r = await done;
+    expect(r.trace!.values!.texts).toEqual(["5", "6"]);
+  });
+
+  it("a build with values that fails (or sends a bad table) runs with steps alone, and keeps the reason", async () => {
+    for (const reply of ["failed", "bad table"] as const) {
+      vi.stubGlobal("crossOriginIsolated", true);
+      const { runner, compiler, programs } = await ready();
+      const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+      await tick();
+      compiler().reply(ok(builds(compiler())[0].id, PLAIN_WASM));
+      await tick();
+      const withValues = builds(compiler())[1];
+      if (reply === "failed") compiler().reply({ type: "built", id: withValues.id, ok: false, stage: "compile", diagnostics: [], compileMs: 1, linkMs: 0, compiled: 1, reused: 0, recycle: false, stepsError: "the build with steps failed: lab/ex1.c:2:20: no matching function for call to '__ce_kind'" });
+      else compiler().reply(ok(withValues.id, STEPS_WASM, { steps: { codes: CODES, lines: 12, values: { vars: [[{ name: "<b>", flags: 0 }], []], rows: [[], []] } } }));
+      await tick();
+      // Then a build with steps only, exactly as a run with steps without values sends it.
+      const stepsOnly = builds(compiler())[2];
+      expect(stepsOnly, reply).toBeDefined();
+      expect(Object.keys(stepsOnly).sort(), reply).toEqual(["files", "id", "options", "root", "steps", "type", "units"]);
+      compiler().reply(ok(stepsOnly.id, STEPS_WASM, { steps: { codes: CODES, lines: 12 } }));
+      await tick();
+      const p = running(programs);
+      const run = p.last("run") as { steps: RunSteps };
+      expect("values" in run.steps, reply).toBe(false);
+      program(run.steps);
+      p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+      const r = await done;
+      expect(r.status, reply).toBe("ok");
+      expect(Array.from(r.trace!.events), reply).toEqual([0, 3, 0, 4, 0, -1]);
+      expect(r.trace!.values, reply).toBeUndefined();
+      expect(r.stepsUnavailable, reply).toBeUndefined();
+      expect(r.valuesUnavailable, reply).toMatch(reply === "failed" ? /__ce_kind/ : /step map/);
+    }
+  });
+
+  it("if steps fail too, the plain program runs, and both reasons are kept", async () => {
+    const { runner, compiler, programs } = await ready();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+    await tick();
+    compiler().reply(ok(builds(compiler())[0].id, PLAIN_WASM));
+    await tick();
+    const fail = (id: number, why: string): FromCompiler => ({ type: "built", id, ok: false, stage: "compile", diagnostics: [], compileMs: 1, linkMs: 0, compiled: 1, reused: 0, recycle: false, stepsError: why });
+    compiler().reply(fail(builds(compiler())[1].id, "values went wrong"));
+    await tick();
+    compiler().reply(fail(builds(compiler())[2].id, "steps went wrong"));
+    await tick();
+    const p = running(programs);
+    const run = p.last("run") as Record<string, unknown>;
+    expect(run.wasm).toBe(PLAIN_WASM);
+    expect("steps" in run).toBe(false);
+    p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    const r = await done;
+    expect(r.status).toBe("ok");
+    expect(r.trace).toBeUndefined();
+    expect(r.valuesUnavailable).toBe("values went wrong");
+    expect(r.stepsUnavailable).toBe("steps went wrong");
+  });
+
+  it("a build with values that takes too long: the compiler is replaced, and steps alone are built on the new one", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("crossOriginIsolated", true);
+    const { runner, compiler, compilers, programs } = await ready();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+    await vi.advanceTimersByTimeAsync(0);
+    compiler().reply(ok(builds(compiler())[0].id, PLAIN_WASM));
+    await vi.advanceTimersByTimeAsync(0);
+    const stuck = compiler();
+    expect((builds(stuck)[1] as { values?: true }).values).toBe(true);
+    await vi.advanceTimersByTimeAsync(STEP_TIMEOUT_MS + 10);
+    expect(stuck.terminated).toBe(true);
+    expect(compilers.length).toBe(2);
+    // The new compiler: its pack check, its boot, then the build with steps only.
+    compiler().reply({ type: "pack", installed: true });
+    await vi.advanceTimersByTimeAsync(0);
+    compiler().reply({ type: "ready", ms: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    const [stepsOnly] = builds(compiler());
+    expect(stepsOnly.steps).toBe(true);
+    expect("values" in stepsOnly).toBe(false);
+    compiler().reply(ok(stepsOnly.id, STEPS_WASM, { steps: { codes: CODES, lines: 12 } }));
+    await vi.advanceTimersByTimeAsync(0);
+    const p = running(programs);
+    program((p.last("run") as { steps: RunSteps }).steps);
+    p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    const r = await done;
+    expect(r.status).toBe("ok");
+    expect(r.trace!.events.length).toBe(6);
+    expect(r.valuesUnavailable).toBe("the build with values took too long");
+    expect(r.stepsUnavailable).toBeUndefined();
+    expect(runner.state).toBe("ready");
+  });
+
+  it("Stop during the build with values stops the run", async () => {
+    const { runner, compiler } = await ready();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+    await tick();
+    compiler().reply(ok(builds(compiler())[0].id, PLAIN_WASM));
+    await tick();
+    expect(builds(compiler())).toHaveLength(2);
+    runner.stop();
+    expect((await done).status).toBe("stopped");
+  });
+
+  it("values without steps ask for nothing: a normal Run", async () => {
+    const { runner, compiler, programs } = await ready();
+    const done = runner.run({ ...REQ_STEPS, values: true }, hooks().h);
+    await tick();
+    const [b] = builds(compiler());
+    expect(Object.keys(b).sort()).toEqual(["files", "id", "options", "root", "type", "units"]);
+    compiler().reply(ok(b.id, PLAIN_WASM));
+    await tick();
+    const p = running(programs);
+    expect("steps" in (p.last("run") as object)).toBe(false);
+    p.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    expect((await done).trace).toBeUndefined();
+    expect(builds(compiler())).toHaveLength(1);
   });
 });
 

@@ -8,8 +8,10 @@
 // The model (steps.ts) comes from the Flowchart view, which has the chart the steps are of; the
 // stepper starts at the last step (the whole run, as the chart's trace shows it). The "no steps"
 // cases show the view's one quiet sentence instead; for C and C++, whose runs are traced only on
-// request, with the "Run with steps" button after it. A C or C++ run with steps records lines, not
-// values: its variables row says so in one sentence.
+// request, with the "Run with steps" button after it and the "With values" checkbox beside that
+// (values are a choice of their own, off by default, kept for the session). A C or C++ run with
+// steps but without values says so in its variables row, with "Run again with values". Wherever
+// that choice is offered, one sentence says what values change (VALUES_CAVEAT).
 //
 // SECURITY: variable names and values are the student's program's text: they go into the page
 // only as textContent (and a title), never as HTML.
@@ -34,6 +36,12 @@ export interface StepSource {
  * sentence comes with the "Run with steps" button (C and C++, whose runs are traced only on request).
  */
 export type StepsShown = StepSource | { fileId: string; words: string; offer?: "run-steps" } | null;
+
+/**
+ * What a C or C++ run with values changes, said wherever values are offered: the variables live in
+ * memory so they can be read, and a program with a mistake can then print something else.
+ */
+export const VALUES_CAVEAT = "With values, a program with a mistake (a variable used before it's set, a number too big for its type) may print something different from Run.";
 
 /** "step 07 / 19": the step against the last, zero-padded to the last's width. */
 export function stepLabel(k: number, total: number): string {
@@ -108,8 +116,8 @@ export interface StepperHooks {
   step(src: StepSource, k: number, user: boolean): void;
   /** The steps of `fileId` are no longer shown. */
   cleared(fileId: string): void;
-  /** "Run with steps" was pressed (C and C++): run the open file again, traced. */
-  runWithSteps(): void;
+  /** "Run with steps" was pressed (C and C++): run the open file again, traced (`values`: with the variables' values). */
+  runWithSteps(values: boolean): void;
 }
 
 const ARROW_LEFT = String.fromCodePoint(0x2190);
@@ -133,12 +141,27 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
   // C and C++ (the owner's option 1, 2026-12-17: steps only on request): the tertiary text button
   // after the sentence, which says that it runs the program again and can be slower.
   const offer = h("button", { type: "button", class: "text-btn run-steps-offer", id: "run-with-steps" }, "Run with steps");
-  offer.addEventListener("click", () => hooks.runWithSteps());
-  host.append(words, offer, stepper, said);
+  // Values: a native checkbox (its name, state and Space key are the browser's), off by default and
+  // kept for the session; ticked, the sentence on what values change shows beside it.
+  const valuesBox = h("input", { type: "checkbox", id: "run-steps-values", "aria-describedby": "run-steps-caveat" });
+  const valuesChoice = h("label", { class: "run-steps-values", title: VALUES_CAVEAT }, valuesBox, h("span", null, "With values"));
+  const caveat = h("p", { class: "run-steps-caveat", id: "run-steps-caveat" }, VALUES_CAVEAT);
+  offer.addEventListener("click", () => hooks.runWithSteps(valuesBox.checked));
+  valuesBox.addEventListener("change", () => {
+    caveat.hidden = !valuesBox.checked || offer.hidden;
+  });
+  host.append(words, offer, valuesChoice, caveat, stepper, said);
 
   const varsList = h("ul", { class: "run-vars-list", "aria-label": "Variables" });
   const varsNote = h("p", { class: "run-vars-note" });
-  varsHost.append(h("span", { class: "run-vars-label", "aria-hidden": "true" }, "Variables"), varsList, varsNote);
+  // A C or C++ run with steps but no values: run it again with them, the sentence beside the button.
+  const again = h("button", { type: "button", class: "text-btn run-vars-again", id: "run-again-values", "aria-describedby": "run-vars-caveat" }, "Run again with values");
+  const varsCaveat = h("p", { class: "run-vars-caveat", id: "run-vars-caveat" }, VALUES_CAVEAT);
+  again.addEventListener("click", () => {
+    valuesBox.checked = true; // the choice holds for the next "Run with steps" too
+    hooks.runWithSteps(true);
+  });
+  varsHost.append(h("span", { class: "run-vars-label", "aria-hidden": "true" }, "Variables"), varsList, varsNote, again, varsCaveat);
 
   let src: StepSource | null = null;
   let shownFile: string | null = null;
@@ -150,6 +173,8 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
     host.hidden = state === "none";
     words.hidden = state !== "words";
     offer.hidden = !(state === "words" && offered);
+    valuesChoice.hidden = offer.hidden;
+    caveat.hidden = offer.hidden || !valuesBox.checked;
     stepper.hidden = state !== "steps";
     if (state !== "steps") {
       varsHost.hidden = true;
@@ -185,7 +210,7 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
 
   function renderVars(model: StepModel, valuesNote?: string) {
     if (model.values === "none") {
-      // A C or C++ run with steps: the row says in one sentence why it has no values.
+      // A C or C++ run with steps without values: the row says so, and offers them.
       varsHost.hidden = !valuesNote;
       if (!valuesNote) return;
       varsHost.dataset.values = "none";
@@ -195,8 +220,12 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
       varsList.removeAttribute("tabindex");
       varsNote.textContent = valuesNote;
       varsNote.hidden = false;
+      again.hidden = false;
+      varsCaveat.hidden = false;
       return;
     }
+    again.hidden = true;
+    varsCaveat.hidden = true;
     varsHost.hidden = false;
     varsHost.dataset.values = model.values;
     const cut = cutWords(model, k);
