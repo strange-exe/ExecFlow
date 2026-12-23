@@ -8,11 +8,23 @@ This file is written from `src/about/changelog.ts` by `node scripts/write-change
 
 ## [0.38.0] - 2026-12-23
 
-Six more theme families
+Learner and Developer profiles, steps and values for C and C++, practice checks, and memory after a run
 
 ### Added
 
+- A Learner or Developer profile at the top of Settings. Developer adds Vim keys, a Python console, a split editor and the History dialog; Learner keeps the screen as it was.
+- Run with steps for C and C++: the same steps, counts and keys as Python. A normal Run is never changed, and With values beside it also shows scalar variables' values.
+- The Checks tab: save practice cases for a file, run them all at once, and see each output's difference from the expected one.
+- After a run, the header shows memory beside the run time: a C or C++ program's peak of its 256 MB, or what Python has used of its 512 MB.
+- History (Developer profile): a synced file's commits on GitHub, a comparison of any two versions, and Restore this version as an ordinary edit.
+- Save as PDF can add each file's flowcharts and the output of its last run after its code.
 - Six more theme families in Settings, from their published palettes: SynthWave '84, Cobalt2, Winter is Coming (Dark Blue, Dark Black and Light), Aura (Dark and Soft Dark), Andromeda, and Sonokai (Default, Atlantis, Andromeda, Shusia, Maia and Espresso).
+- A chosen theme spreads from the control that chose it as a circle. With reduced motion on, it changes at once.
+- Report a problem... in Search shows details to copy and a link to GitHub issues.
+
+### Changed
+
+- Signed-in work syncs at once when the tab is hidden or closed, and the browser warns before you leave work that a sync couldn't finish.
 
 ## [0.37.1] - 2026-12-19
 

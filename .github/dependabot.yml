@@ -6,7 +6,7 @@
 # merging one is a push to main, which deploys. Merge only after CI is green.
 #
 # Cloudflare Pages also builds a preview for every branch push unless its preview branch control
-# excludes them; excluding `dependabot/*` there saves builds (docs/RELEASING.md).
+# excludes them; excluding `dependabot/*` there saves builds.
 version: 2
 updates:
   - package-ecosystem: npm

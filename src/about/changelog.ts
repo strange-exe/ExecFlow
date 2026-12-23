@@ -22,9 +22,18 @@ export const CHANGELOG: readonly Release[] = [
   {
     version: "0.38.0",
     date: "2026-12-23",
-    title: "Six more theme families",
+    title: "Learner and Developer profiles, steps and values for C and C++, practice checks, and memory after a run",
     items: [
+      { kind: "added", text: "A Learner or Developer profile at the top of Settings. Developer adds Vim keys, a Python console, a split editor and the History dialog; Learner keeps the screen as it was." },
+      { kind: "added", text: "Run with steps for C and C++: the same steps, counts and keys as Python. A normal Run is never changed, and With values beside it also shows scalar variables' values." },
+      { kind: "added", text: "The Checks tab: save practice cases for a file, run them all at once, and see each output's difference from the expected one." },
+      { kind: "added", text: "After a run, the header shows memory beside the run time: a C or C++ program's peak of its 256 MB, or what Python has used of its 512 MB." },
+      { kind: "added", text: "History (Developer profile): a synced file's commits on GitHub, a comparison of any two versions, and Restore this version as an ordinary edit." },
+      { kind: "added", text: "Save as PDF can add each file's flowcharts and the output of its last run after its code." },
       { kind: "added", text: "Six more theme families in Settings, from their published palettes: SynthWave '84, Cobalt2, Winter is Coming (Dark Blue, Dark Black and Light), Aura (Dark and Soft Dark), Andromeda, and Sonokai (Default, Atlantis, Andromeda, Shusia, Maia and Espresso)." },
+      { kind: "added", text: "A chosen theme spreads from the control that chose it as a circle. With reduced motion on, it changes at once." },
+      { kind: "added", text: "Report a problem... in Search shows details to copy and a link to GitHub issues." },
+      { kind: "changed", text: "Signed-in work syncs at once when the tab is hidden or closed, and the browser warns before you leave work that a sync couldn't finish." },
     ],
   },
   {

@@ -218,11 +218,11 @@ under the 60-minute job limit (the Chromium job also runs the typing-speed test,
 every CI job). The
 downloads in `node_modules/.cache/` are kept between runs, and a failed end-to-end job keeps its
 `test-results/` folder as an artifact for 7 days. CI doesn't hold back deploys: Cloudflare Pages
-builds every push to `main` on its own. A workflow that deploys only after CI passes is prepared but
-not switched on: see [docs/RELEASING.md](docs/RELEASING.md).
+builds every push to `main` on its own.
 
-How to set up, run the checks and send changes: [CONTRIBUTING.md](CONTRIBUTING.md). To report a
-security problem privately: [SECURITY.md](SECURITY.md).
+How to set up, run the checks and send changes: [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking
+part follows the [Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem privately:
+[SECURITY.md](SECURITY.md).
 
 ## Browser support
 

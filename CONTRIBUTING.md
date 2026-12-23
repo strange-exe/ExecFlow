@@ -2,7 +2,8 @@
 
 ExecFlow has one maintainer. Issues and pull requests are welcome; for anything larger than a small
 fix, open an issue first so we can agree on the change before you build it. Security problems go
-through private reporting instead: see [SECURITY.md](SECURITY.md).
+through private reporting instead: see [SECURITY.md](SECURITY.md). Everyone taking part follows the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
@@ -120,9 +121,8 @@ as fixes (the header of `src/about/changelog.ts`).
    isn't `package.json`'s version.
 4. Run the CI chain above, then commit these files as one commit whose first line is
    `X.Y.Z: <title>`.
-5. Push to `main`. Today every push to `main` is a production deploy (Cloudflare Pages builds it);
-   see [docs/RELEASING.md](docs/RELEASING.md) for the checklist, the rollback steps and the prepared
-   CI-gated deploy.
+5. Push to `main`. Every push to `main` is a production deploy (Cloudflare Pages builds it), so
+   push only after the chain above passes, and read the CI run for the pushed commit.
 6. Tag it: `node scripts/tag-releases.mjs --check` lists releases without a tag, and
    `node scripts/tag-releases.mjs` adds an annotated `vX.Y.Z` tag to each, locally. Pushing tags is
    a separate step: `git push origin --tags`.
