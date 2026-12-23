@@ -146,7 +146,9 @@ export function createRunStepper(host: HTMLElement, varsHost: HTMLElement, hooks
   const valuesBox = h("input", { type: "checkbox", id: "run-steps-values", "aria-describedby": "run-steps-caveat" });
   const valuesChoice = h("label", { class: "run-steps-values", title: VALUES_CAVEAT }, valuesBox, h("span", null, "With values"));
   const caveat = h("p", { class: "run-steps-caveat", id: "run-steps-caveat" }, VALUES_CAVEAT);
-  offer.addEventListener("click", () => hooks.runWithSteps(valuesBox.checked));
+  // A phone has no box (app.css, owner 2026-12-23): one ticked on a wider window is not used there,
+  // as nothing on screen says the run will have values. (offsetParent is null when it isn't drawn.)
+  offer.addEventListener("click", () => hooks.runWithSteps(valuesBox.checked && valuesChoice.offsetParent !== null));
   valuesBox.addEventListener("change", () => {
     caveat.hidden = !valuesBox.checked || offer.hidden;
   });

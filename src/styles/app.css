@@ -2401,13 +2401,11 @@ input.switch {
      pushed the problems count to a second row, and the chart lost 44 px. */
   .run-strip:has(> .run-steps[data-state="words"]) > .runtime > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .run-strip .run-steps-words { padding-block: var(--s2); font-size: var(--fs-2); line-height: var(--lh-2); white-space: normal; overflow: visible; }
-  /* C and C++: the sentence keeps a readable measure; "Run with steps" and "With values" go under
-     it when the row can't hold all three (at 390 px it can't: the sentence was one word a line). */
-  .run-strip > .run-steps[data-state="words"] { flex-wrap: wrap; }
-  .run-strip > .run-steps[data-state="words"] > .run-steps-words { flex: 1 1 0; min-width: 12em; }
-  .run-strip .run-steps-offer { margin-left: 0; margin-right: var(--s2); }
-  .run-strip .run-steps-values { min-height: var(--tool); font-size: var(--fs-2); }
-  .run-strip .run-steps-caveat { font-size: var(--fs-2); line-height: var(--lh-2); }
+  /* No "With values" here (owner, 2026-12-23: "Hide box on phones"): beside "Run with steps" it
+     needed a row of its own, and a phone's chart then no longer fitted whole (flowchart-bar.spec.ts).
+     A phone reaches values through "Run again with values" after a run with steps, and Search.
+     run-stepper.ts runs without values while the box is out of sight. */
+  .run-strip .run-steps-values, .run-strip .run-steps-caveat { display: none; }
   /* With steps the row is the stepper's; with the sentence the runtime's "ready" steps aside (a
      failure or a download still shows). The problems count shows with the sentence or alone. */
   .workbench:not([data-keyboard="open"]) .run-strip:has(> .run-steps[data-state="steps"]) > :is(.runtime, .problems-count) { display: none; }
