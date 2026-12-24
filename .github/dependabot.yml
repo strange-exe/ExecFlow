@@ -54,6 +54,10 @@ updates:
       # grammars it loads (tree-sitter-c, -cpp, -python, from jsDelivr) are pinned there too and
       # must be checked against the new runtime by hand.
       - dependency-name: "web-tree-sitter"
+      # The types follow the Node major in .node-version (CI reads it via node-version-file): a newer
+      # major's types would let code use APIs that version doesn't have. Move both together by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     # "/" makes Dependabot read .github/workflows/.
