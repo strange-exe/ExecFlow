@@ -80,6 +80,34 @@ test("the first page's DOMContentLoaded doesn't excuse a request cancelled after
   await waitReady(page);
 });
 
+// A reload's outgoing page keeps running until the new document commits, and what it starts in
+// that gap is cancelled by the commit: the reload's doing, not a failure (Chromium 160 showed it,
+// 2026-12-24). The new page's answer is held so the gap is long enough to start a request in.
+test("a request the outgoing page starts during a reload, cancelled by the commit, doesn't fail the test", async ({ page }, info) => {
+  test.skip(info.project.name !== "chromium", "WebKit stops the outgoing page's timers once it navigates, so it starts nothing in the gap");
+  await openApp(page);
+  await page.route("**/outgoing-held.txt", () => {}); // held: the request stays in flight
+  let held = false;
+  await page.route((url) => url.pathname === "/", async (route) => {
+    if (!held) {
+      held = true;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    await route.continue();
+  });
+  const reasons: string[] = [];
+  page.on("requestfailed", (r) => { if (new URL(r.url()).pathname === "/outgoing-held.txt") reasons.push((r.failure()?.errorText ?? "").trim()); });
+  const started = page.waitForRequest("**/outgoing-held.txt");
+  await page.evaluate(() => {
+    location.reload();
+    setTimeout(() => void fetch("/outgoing-held.txt").catch(() => "cancelled"), 300);
+  });
+  await started;
+  await waitReady(page);
+  await expect.poll(() => reasons.length).toBeGreaterThan(0);
+  expect(reasons).toEqual([expect.stringMatching(CANCELLED)]);
+});
+
 // Closing a tab cancels what it still had in flight: that is the test's doing, not a failure. A
 // regression test for the close guard in watchPage; the engines measured (2026-10-28) report no
 // failure for a closed tab's requests, so it also passes without the guard.

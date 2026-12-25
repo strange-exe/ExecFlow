@@ -260,6 +260,13 @@ function watchPage(page: Page, engine: string, tolerate: RegExp[], errors: strin
     startedAt.set(r, Date.now());
     if (startsDocument(r)) navigations.push(Date.now());
   });
+  // When the main frame's document was replaced (framenavigated, which also fires for same-document
+  // changes, so it only counts beside a navigation request). The outgoing document keeps running
+  // between its navigation's request and this commit, and what it starts then is cancelled by the
+  // commit: Chromium 160 (Playwright 1.66) showed it, a chunk the old page imported 2 ms after a
+  // reload's request and cancelled 11 ms later (2026-12-24).
+  const commits: number[] = [];
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) commits.push(Date.now()); });
   // A tab the test closes ends its document as a navigation does, so what it still had in flight
   // may be cancelled. None of the three engines reported such a cancellation when measured
   // (2026-10-28: a held route, a delayed route and a half-read 10 MB download), so this is a guard.
@@ -288,6 +295,12 @@ function watchPage(page: Page, engine: string, tolerate: RegExp[], errors: strin
   return () => {
     for (const c of cancelled) {
       if (navigations.some((t) => t >= c.started && t <= c.failed + 2000)) continue;
+      // Started by the outgoing document: a navigation away from a page (not the first one, which
+      // has no page to leave) was under way when it started, and the new document's commit came
+      // after it started and with its cancellation (500 ms either side). A request the new page
+      // makes and aborts later stays a failure (fixture-watch.spec.ts).
+      const leaving = navigations.slice(1).some((t) => t < c.started && t >= c.started - 2000);
+      if (leaving && commits.some((t) => t >= c.started && Math.abs(t - c.failed) <= 500)) continue;
       // The timings say why no navigation explains it (ms from the first navigation).
       const zero = navigations[0] ?? c.started;
       errors.push(`${c.text} (${c.detail}; started ${c.started - zero}, failed ${c.failed - zero}, navigations ${navigations.map((t) => t - zero).join(" ")})`);
