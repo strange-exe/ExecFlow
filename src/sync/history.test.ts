@@ -13,8 +13,8 @@ const RLO = String.fromCodePoint(0x202e);
 let dbCount = 0;
 const dbName = () => `history-test-${++dbCount}`;
 
-function setUp(o: { online?: boolean; client?: boolean; local?: Map<string, LocalFileState>; base?: Map<string, BaseEntry>; texts?: Record<string, string>; now?: () => number } = {}) {
-  const fake = createFakeGitHub();
+function setUp(o: { online?: boolean; client?: boolean; local?: Map<string, LocalFileState>; base?: Map<string, BaseEntry>; baseTree?: string | null; texts?: Record<string, string>; now?: () => number; fake?: ReturnType<typeof createFakeGitHub> } = {}) {
+  const fake = o.fake ?? createFakeGitHub();
   const client = createClient({ token: TEST_TOKEN, owner: "me", repo: "workspace", fetch: fake.fetch, sleep: async () => undefined });
   const name = dbName();
   let online = o.online ?? true;
@@ -26,12 +26,15 @@ function setUp(o: { online?: boolean; client?: boolean; local?: Map<string, Loca
     online: () => online,
     now: o.now,
     local: {
-      snapshot: async () => ({ local: o.local ?? new Map(), base: o.base ?? new Map() }),
+      snapshot: async () => ({ local: o.local ?? new Map(), base: o.base ?? new Map(), remote: o.baseTree === undefined ? null : { baseTree: o.baseTree } }),
       readText: async (p) => o.texts?.[p] ?? "",
     },
   };
   return { fake, client, deps, name, setOnline: (v: boolean) => (online = v), gets: () => fake.log.filter((l) => l.startsWith("GET")) };
 }
+
+/** A fake commit's tree id, read without a request. */
+const treeOf = async (fake: ReturnType<typeof createFakeGitHub>, commit: string) => fake.commits.get(commit)!.tree;
 
 async function commitsOf(fake: ReturnType<typeof createFakeGitHub>, n: number) {
   for (let i = 1; i <= n; i++) await fake.remoteCommit({ "main.py": `print(${i})\n` }, { message: `Change ${i}` });
@@ -267,20 +270,41 @@ describe("History (history.ts)", () => {
     expect(same.fake.requests).toHaveLength(0);
 
     const edited = "print(2)\n";
+    const changedFake = createFakeGitHub();
+    const changedTree = await treeOf(changedFake, await changedFake.remoteCommit({ "main.py": synced }));
     const changed = setUp({
+      fake: changedFake,
       local: new Map([["main.py", { path: "main.py", sha: await textBlobSha(edited), eol: "\n", bom: false }]]),
       base: new Map([["main.py", { path: "main.py", sha: baseSha, mode: "100644" }]]),
+      baseTree: changedTree,
       texts: { "main.py": edited },
     });
-    await changed.fake.remoteCommit({ "main.py": synced });
     const h = createHistory(changed.deps);
     expect(await h.compareWithSynced("main.py")).toMatchObject({ before: { kind: "text", text: synced }, after: { kind: "text", text: edited } });
-    expect(changed.gets()).toEqual([`GET /git/blobs/${baseSha}`]);
+    // The synced commit's file list first (for the file's size), then the blob.
+    expect(changed.gets()).toEqual([`GET /git/trees/${changedTree}?recursive=1`, `GET /git/blobs/${baseSha}`]);
     await h.compareWithSynced("main.py");
-    expect(changed.gets()).toHaveLength(1);
+    expect(changed.gets()).toHaveLength(2);
     // A file never synced has no earlier version.
     const fresh = setUp({ local: new Map([["new.py", { path: "new.py", sha: baseSha, eol: "\n", bom: false }]]), texts: { "new.py": synced } });
     expect(await createHistory(fresh.deps).compareWithSynced("new.py")).toMatchObject({ before: { kind: "absent" } });
+  });
+
+  it("compare with the last synced version checks the synced file's size before any download", async () => {
+    // Deleted on this computer, so there is no read-only local copy to say it was too large.
+    const big = "x".repeat(2 * 1024 * 1024);
+    const fake = createFakeGitHub();
+    const tree = await treeOf(fake, await fake.remoteCommit({ "data.txt": big }));
+    const bigSha = await textBlobSha(big);
+    const s = setUp({ fake, base: new Map([["data.txt", { path: "data.txt", sha: bigSha, mode: "100644" }]]), baseTree: tree });
+    const r = await createHistory(s.deps).compareWithSynced("data.txt");
+    expect(r.before).toEqual({ kind: "refused", reason: "it is 2048 KB; the limit is 1024 KB" });
+    expect(r.after).toEqual({ kind: "absent" });
+    expect(s.gets().some((g) => g.startsWith("GET /git/blobs/"))).toBe(false);
+    // No synced tree known (a workspace from before it was kept): refused, not downloaded blind.
+    const blind = setUp({ fake, base: new Map([["data.txt", { path: "data.txt", sha: bigSha, mode: "100644" }]]), baseTree: null });
+    expect((await createHistory(blind.deps).compareWithSynced("data.txt")).before).toMatchObject({ kind: "refused" });
+    expect(blind.gets().some((g) => g.startsWith("GET /git/blobs/"))).toBe(false);
   });
 
   it("deleteHistoryDb empties the cache (Disconnect, Sign out and clear)", async () => {

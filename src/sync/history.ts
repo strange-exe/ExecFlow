@@ -38,7 +38,8 @@ export interface HistoryDeps {
   now?(): number;
   /** This computer's files, for "Compare with the last synced version" (read only). */
   local: {
-    snapshot(): Promise<{ local: Map<string, LocalFileState>; base: Map<string, BaseEntry> }>;
+    /** `remote.baseTree`: the last synced commit's tree, where the synced file's size is read. */
+    snapshot(): Promise<{ local: Map<string, LocalFileState>; base: Map<string, BaseEntry>; remote?: { baseTree: string | null } | null }>;
     readText(path: string): Promise<string>;
   };
 }
@@ -295,6 +296,13 @@ export function createHistory(deps: HistoryDeps): History {
       if (!base) return { before: { kind: "absent" }, after };
       if (here && here.sha === base.sha) return { before: after, after, same: true };
       if (!REGULAR.has(base.mode)) return { before: { kind: "refused", reason: "the synced version isn't a regular file" }, after };
+      // The synced version's size comes from its commit's file list, read before any download: with
+      // no local copy (deleted here) nothing else says whether it is over the limit.
+      const tree = snap.remote?.baseTree;
+      if (!tree) return { before: { kind: "refused", reason: "the synced version's size isn't known; sync once and try again" }, after };
+      const row = await rowIn(tree, path);
+      if ("kind" in row) return { before: row, after };
+      if (row.sha !== base.sha) return { before: { kind: "refused", reason: "the synced version on GitHub doesn't match this computer's record; sync and try again" }, after };
       return { before: await blobSide(base.sha), after };
     },
 
