@@ -104,7 +104,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   const runtimes = new Runtimes();
   const output = new OutputView();
   L.outputPanel.append(output.element);
-  // The run's outcome ("Finished, exit code 0, ran in 41 ms"): in the run strip from 1100 px, in the
+  // The run's outcome ("Compiled 480 ms > Ran 41 ms > Exit 0"): in the run strip from 1100 px, in the
   // run-log header below that (on phones Output shows it there: the run row is the stepper's).
   const placeOutcome = () => output.placeReceipt(L.chartOnBoard() ? L.runOutcome : null);
   placeOutcome();
@@ -1397,8 +1397,7 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
   function finishedRun(path: WsPath, failed: boolean, moves: Map<WsPath, WsPath | null>, given: Pick<RunRecord, "stdin" | "args" | "code">) {
     lastRun = { path: moves.get(path) ?? path, failed };
     const now = moves.has(path) ? moves.get(path) : path;
-    const receipt = document.getElementById("receipt");
-    if (now) runRecords.set(now, { ...given, log: output.console.cloneNode(true), receipt: receipt && receipt.cloneNode(true), at: Date.now() });
+    if (now) runRecords.set(now, { ...given, log: output.console.cloneNode(true), receipt: output.resultCopy(), at: Date.now() });
   }
 
   /**

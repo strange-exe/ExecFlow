@@ -99,9 +99,8 @@ export function listNames(names: readonly string[], max = 3): string {
   return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
 }
 
-export function formatMs(ms: number): string {
-  return ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
+// DOM-free, so run-words.ts (imported by a worker) can use it too.
+export { formatMs } from "../core/format";
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} bytes`;

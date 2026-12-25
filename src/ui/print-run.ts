@@ -4,7 +4,7 @@
 // panel's #console taken when the run finished, so the sheet prints exactly what the panel showed:
 // its pieces carry data-stream ("stdout", "stderr", "echo" for a typed line, "note" for ExecFlow's
 // own sentences) and the failed run's error line is wrapped in .err-last (ui/output.ts); the result
-// is a copy of the header's #receipt (its status word, then one span per fact). The text reaches
+// is a copy of the header's #receipt (its stages, then peak memory: OutputView.resultCopy). The text reaches
 // the page through text nodes only (dom.ts h(): nothing parses HTML), after shown(). Nothing here
 // imports output.ts: a lazy chunk that did would split the run code out of the first visit's chunks.
 import { detectLanguage } from "../core/languages";
@@ -16,7 +16,7 @@ import { h } from "./dom";
 export interface RunRecord {
   /** A copy of the Output panel's log (#console) when the run finished. */
   readonly log: Node;
-  /** A copy of the run-log header's result (#receipt: "Finished", "exit code 0", "ran in 4 ms"), or null. */
+  /** A copy of the run-log header's result (#receipt's stages, "Ran 4 ms, Exit 0", then peak memory), or null. */
   readonly receipt: Node | null;
   /** The Input box's text when Run was pressed. */
   readonly stdin: string;
@@ -47,7 +47,7 @@ export function readLog(log: Node): Piece[] {
   return pieces;
 }
 
-/** The result as the run-log header showed it, its parts joined: "Exited with code 1, ran in 4 ms". */
+/** The result as the run-log header showed it, its parts joined: "Ran 4 ms, Exit 1, peak memory 1.0 MB of 256 MB". */
 export function resultWords(receipt: Node | null): string {
   const parts = receipt ? [...receipt.childNodes].map((n) => (n.textContent ?? "").trim()).filter(Boolean) : [];
   return parts.length ? parts.join(", ") : "Not known";

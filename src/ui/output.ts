@@ -1,9 +1,9 @@
 // The Output view (Pocket Run pattern, layout v2): the Input box for text given up front (behind
 // the panel bar's Input toggle), the one-time C/C++ download offer, the run-log header (the current
-// run's file, its state while it runs, then the status word, exit code and times, and after a
-// failure the lifted exception as a button that opens its line), the program's output as a
-// role="log" console, and the field the program reads from while it waits, on the prompt's own
-// line. Every stderr line has a bar beside it, and one stderr line of a failed run, the error the
+// run's file and peak memory, its state while it runs, then the run's stages, "Compiled 480 ms >
+// Ran 4 ms > Exit 0" (C2), and after a failure the lifted exception as a button that opens its
+// line), the program's output as a role="log" console, and the field the program reads from while
+// it waits, on the prompt's own line. Every stderr line has a bar beside it, and one stderr line of a failed run, the error the
 // header lifts (Python's exception, or a failed build's first error), is drawn in the danger colour
 // at 600, so colour is never the only signal.
 import { detectLanguage } from "../core/languages";
@@ -12,9 +12,9 @@ import { memoryWords } from "../core/run-memory";
 import type { RunPhase, RunResult, RunStatus, WsPath } from "../core/types";
 import type { RunArgsStore } from "../runner/run-args";
 import type { ArgsField, RunArgs } from "./args-field";
-import { formatMs, h, shown } from "./dom";
+import { h, shown } from "./dom";
 import { icon, type IconName } from "./icons";
-import { showsExitCode } from "./run-words";
+import { runStages } from "./run-words";
 
 export const STATUS_WORD: Record<RunStatus, string> = {
   ok: "Finished",
@@ -89,6 +89,8 @@ export class OutputView {
   private readonly fileName: HTMLElement;
   private readonly runArgs: HTMLElement;
   private readonly receipt: HTMLElement;
+  /** Peak memory after a run (#run-memory), beside the file's name rather than in #receipt (C2). */
+  private readonly memoryNote: HTMLElement;
   private readonly liveForm: HTMLFormElement;
   private readonly liveField: HTMLInputElement;
   private readonly livePrompt: HTMLElement;
@@ -203,7 +205,9 @@ export class OutputView {
     this.endButton.addEventListener("click", () => this.send(null));
     this.receipt = h("div", { class: "receipt", id: "receipt" });
     this.receipt.hidden = true;
-    this.header = h("div", { class: "runlog", id: "runlog" }, this.fileName, this.status, this.endButton, this.receipt);
+    this.memoryNote = h("span", { class: "rl-fact rl-memory", id: "run-memory" });
+    this.memoryNote.hidden = true;
+    this.header = h("div", { class: "runlog", id: "runlog" }, this.fileName, this.memoryNote, this.status, this.endButton, this.receipt);
     this.header.hidden = true;
 
     // The field joins the prompt's line. Its name is the prompt the program printed (the visible
@@ -331,6 +335,8 @@ export class OutputView {
     this.receipt.hidden = true;
     this.receipt.replaceChildren();
     delete this.receipt.dataset.status;
+    this.memoryNote.hidden = true;
+    this.memoryNote.textContent = "";
     this.exception?.remove();
     this.exception = null;
     this.setHelp(null);
@@ -535,12 +541,43 @@ export class OutputView {
   }
 
   /**
+   * A copy of the run's result for the printed run sheet (print-run.ts reads its children's text):
+   * #receipt's stages, then peak memory, which the header shows apart (#run-memory). Null before a
+   * run has finished.
+   */
+  resultCopy(): Node | null {
+    if (this.receipt.hidden) return null;
+    const copy = this.receipt.cloneNode(true);
+    if (!this.memoryNote.hidden) copy.appendChild(this.memoryNote.cloneNode(true));
+    return copy;
+  }
+
+  /**
    * Where the run's outcome (#receipt) shows: `host` (the Flow Board's run strip, from 1100 px), or
    * null for its own place in the run-log header, after End input. Moved, never copied.
    */
   placeReceipt(host: HTMLElement | null): void {
     if (host) host.append(this.receipt);
     else if (this.receipt.parentElement !== this.header) this.endButton.after(this.receipt);
+    // The room it has follows the bar that holds it (the window and the board's split), never its
+    // own width, which shrinks with what it shows (watching that never saw the room come back).
+    this.roomWatch.disconnect();
+    const bar = this.receipt.parentElement?.parentElement;
+    if (host && bar) this.roomWatch.observe(bar);
+    this.fitStages();
+  }
+
+  private readonly roomWatch = new ResizeObserver(() => this.fitStages());
+
+  /**
+   * When the stages don't fit their line (a narrow run strip: the board's split is the user's), the
+   * timings step aside and only where the run ended shows (app.css .receipt[data-tight]). Measured
+   * with them shown, so they come back once there is room again.
+   */
+  private fitStages(): void {
+    const r = this.receipt;
+    r.removeAttribute("data-tight");
+    if (!r.hidden && r.scrollWidth > r.clientWidth + 1) r.setAttribute("data-tight", "");
   }
 
   get waiting(): boolean {
@@ -584,15 +621,21 @@ export class OutputView {
     const failed = FAILED.has(result.status);
     if (failed) this.markError(errorLine);
     const tone = STATUS_TONE[result.status];
-    const parts: HTMLElement[] = [h("span", { class: `rl-status ${tone}`, "data-status-chip": result.status }, icon(TONE_ICON[tone]), statusWord(result))];
-    const fact = (text: string) => h("span", { class: "rl-fact" }, text);
-    if (showsExitCode(result)) parts.push(fact(`exit code ${result.exitCode}`));
-    if (result.ms.build !== undefined) parts.push(fact(`built in ${formatMs(result.ms.build)}`));
-    if (result.ms.run !== undefined) parts.push(fact(`ran in ${formatMs(result.ms.run)}`));
-    if (result.memory) parts.push(fact(memoryWords(result.memory)));
+    // The stages, chevrons between them drawn in CSS; a hidden ", " between them too, so a screen
+    // reader and the printed result (print-run.ts) read "Compiled 480 ms, Ran 4 ms, Exit 0".
+    const stages = runStages(result);
+    const words = [...stages.done.map((s) => h("span", { class: "rl-stage" }, s)), h("span", { class: "rl-stage rl-end" }, stages.end)];
+    const chip = h("span", { class: `rl-status rl-stages ${tone}`, "data-status-chip": result.status }, icon(TONE_ICON[tone]),
+      ...words.flatMap((w, i) => (i ? [h("span", { class: "visually-hidden rl-sep" }, ", "), w] : [w])));
+    if (result.memory) {
+      this.memoryNote.textContent = memoryWords(result.memory);
+      this.memoryNote.hidden = false;
+    }
     this.receipt.dataset.status = result.status;
-    this.receipt.replaceChildren(...parts);
+    chip.title = chip.textContent ?? "";
+    this.receipt.replaceChildren(chip);
     this.receipt.hidden = false;
+    this.fitStages();
     this.exception?.remove();
     this.exception = failed && lifted ? this.exceptionButton(lifted) : null;
     if (this.exception) this.header.append(this.exception);

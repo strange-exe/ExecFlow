@@ -7,7 +7,8 @@ import { expect, importFiles, installCpp, openApp, openFromTree, run, test } fro
 test.use({ serviceWorkers: "block" });
 test.setTimeout(240_000);
 
-const fact = (page: Page) => page.locator("#receipt .rl-fact").filter({ hasText: /memory|Python used/ });
+// Beside the file's name in the run-log header, not in the stages (C2).
+const fact = (page: Page) => page.locator("#runlog #run-memory:visible");
 
 /** The megabytes a memory fact names: [used, limit]. */
 async function megabytes(page: Page, words: RegExp): Promise<[number, number]> {
@@ -72,6 +73,6 @@ test("a Python program that replaces the interpreter's memory view gets no memor
   await expect(page.locator("#status-runtime")).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
   const r = await run(page);
   expect(r.output).toContain("done");
-  await expect(page.locator("#receipt .rl-fact").filter({ hasText: /ran in/ })).toHaveCount(1);
+  await expect(page.locator("#receipt .rl-stage").filter({ hasText: /^Ran / })).toHaveCount(1);
   await expect(fact(page)).toHaveCount(0);
 });

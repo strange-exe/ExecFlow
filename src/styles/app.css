@@ -918,6 +918,21 @@ a.text-btn { display: inline-flex; align-items: center; }
 .rl-status.danger .icon { color: var(--danger); }
 .rl-status.warning .icon { color: var(--warning); }
 .rl-fact { color: var(--text-secondary); }
+/* The run's stages (C2), "Compiled 480 ms > Ran 4 ms > Exit 0": chevrons drawn in CSS (a hidden ", "
+   between stages is what a screen reader hears), the last stage, where it ended, in --text at 600,
+   so the outcome is in the icon and the words both. */
+.rl-stages { gap: var(--s2); }
+.rl-stage { display: inline-flex; align-items: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.rl-sep + .rl-stage::before { content: ""; display: inline-block; vertical-align: 0.15em; width: 5px; height: 5px; margin-right: var(--s2); border-top: 1.5px solid var(--text-muted); border-right: 1.5px solid var(--text-muted); transform: rotate(45deg); }
+.rl-stage.rl-end { color: var(--text); font-weight: var(--w-strong); }
+/* Short of room (a narrow run strip: OutputView.fitStages), the timings step aside whole, never cut
+   mid-word, and where the run ended stays. A screen reader still hears every stage; the title has them. */
+.receipt[data-tight] :is(.rl-stage:not(.rl-end), .rl-sep) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.receipt[data-tight] .rl-end::before { display: none; }
+/* Still short (a failed build beside the Problems count at 1100 px): the end words end in an
+   ellipsis rather than a cut letter; the title and a screen reader have them whole. */
+.receipt[data-tight] .rl-stages { min-width: 0; }
+.receipt[data-tight] .rl-end { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* End input: an underlined text button right after the waiting words (Ctrl+D does the same). The
    no-main offer's "Run lab1/main.c" is the same tertiary button (B13). */
 .end-input, .rl-link { min-height: var(--target); padding: 0 2px; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 3px; }

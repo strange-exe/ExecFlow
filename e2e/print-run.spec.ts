@@ -146,7 +146,7 @@ test("2: a file that ran prints its input, its output as the panel showed it wit
     // Monospace like the code, and wrapped like its long lines.
     expect(await outputRows(page, "lab.py").first().evaluate((td) => [getComputedStyle(td).whiteSpace, getComputedStyle(td).fontFamily === getComputedStyle(document.querySelector(".print-table:not(.print-out) .print-c")!).fontFamily])).toEqual(["pre-wrap", true]);
     // The result, with its date and time.
-    await expect(sheet(page, "lab.py").locator(".print-run-result")).toHaveText(/^Result: Finished, exit code 0, ran in \d+(\.\d)? (ms|s), Python used \d+ MB of 512 MB\. Run on.*\d{4}.*\d{1,2}:\d{2}.*\.$/);
+    await expect(sheet(page, "lab.py").locator(".print-run-result")).toHaveText(/^Result: Ran \d+(\.\d)? (ms|s), Exit 0, Python used \d+ MB of 512 MB\. Run on.*\d{4}.*\d{1,2}:\d{2}.*\.$/);
     // Rows and headings are never cut from what follows across a page.
     expect(await outputRows(page, "lab.py").first().evaluate((td) => getComputedStyle(td.closest("tr")!).breakInside)).toBe("avoid");
     expect(await sheet(page, "lab.py").locator("h2").evaluate((el) => getComputedStyle(el).breakAfter)).toBe("avoid");
@@ -208,7 +208,7 @@ test("4: program output stays text: markup, a direction override and a control c
   const strong = sheet(page, "evil.py").locator(".o-strong");
   await expect(strong).toHaveText("ZeroDivisionError: division by zero");
   expect(await strong.evaluate((e) => [e.closest("tr")!.hasAttribute("data-err"), getComputedStyle(e).fontWeight])).toEqual([true, "600"]);
-  await expect(sheet(page, "evil.py").locator(".print-run-result")).toHaveText(/^Result: (Error|Exited with code \d+), ran in .+\. Run on .+\.$/);
+  await expect(sheet(page, "evil.py").locator(".print-run-result")).toHaveText(/^Result: Ran .+, (Runtime error|Exit \d+)(, .+)?\. Run on .+\.$/);
   await afterPrint(page);
   expect(alerted).toBe(false);
 });
@@ -257,6 +257,6 @@ test("6 (Chromium): page.pdf prints the run: every output line once, whole, afte
       expect(pages[p].slice(pages[p].indexOf(row)), row).toContain("wrap".repeat(30));
     }
   }
-  expect(all.split("Result:Finished,exitcode0,ranin").length - 1).toBe(1);
+  expect(all.match(/Result:Ran\d+(\.\d)?(ms|s),Exit0/g) ?? []).toHaveLength(1);
   await expect(app(page)).toHaveAttribute("data-print", "done");
 });

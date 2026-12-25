@@ -75,7 +75,21 @@ test.describe("from 1100 px", () => {
     // The outcome, as the run-log header shows it under 1100 px, now at the console head's end.
     const receipt = page.locator(".panel-bar .run-outcome #receipt");
     await expect(receipt).toBeVisible();
-    await expect(receipt).toHaveText(/Finished.*exit code 0.*ran in/);
+    // Its stages (C2); a Python run has no compile stage.
+    await expect(receipt).toHaveText(/^Ran \d+(\.\d)? (ms|s), Exit 0$/);
+    await expect(receipt).not.toHaveAttribute("data-tight");
+    // Short of room (the board's split is the user's), the timings step aside whole and where the
+    // run ended stays; a screen reader still hears every stage. With room again they come back.
+    const timing = receipt.locator(".rl-stage:not(.rl-end)");
+    const outcomeBar = page.locator(".panel-bar:has(.run-outcome)");
+    await outcomeBar.evaluate((el) => { el.style.width = "380px"; });
+    await expect(receipt).toHaveAttribute("data-tight", "");
+    await expect(receipt.locator(".rl-end")).toBeInViewport();
+    expect(await timing.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+    await expect(receipt).toHaveText(/^Ran \d+(\.\d)? (ms|s), Exit 0$/);
+    await outcomeBar.evaluate((el) => { el.style.width = ""; });
+    await expect(receipt).not.toHaveAttribute("data-tight");
+    expect(await timing.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(20);
     await expect(page.locator("#runlog .rl-file")).toHaveText("main.py");
     // The count lives on the Problems tab; the strip's count is a phone's (the dock's foot) only.
     await expect(page.locator("#problems-count")).toHaveCount(0);

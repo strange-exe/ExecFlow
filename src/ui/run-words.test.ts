@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunResult, ToolDiagnostic } from "../core/types";
-import { mainToOffer, phaseLabel, showsExitCode } from "./run-words";
+import { mainToOffer, phaseLabel, runStages } from "./run-words";
 
 describe("phaseLabel", () => {
   it("names each phase as before", () => {
@@ -23,14 +23,52 @@ describe("phaseLabel", () => {
   });
 });
 
-describe("showsExitCode (B13)", () => {
-  it("shows the code of a program that ended on its own, never the 130 of one that was stopped", () => {
-    expect(showsExitCode({ status: "ok", exitCode: 0 })).toBe(true);
-    expect(showsExitCode({ status: "crashed", exitCode: 1 })).toBe(true);
-    for (const status of ["stopped", "timeout", "output-limit"] as const) expect(showsExitCode({ status, exitCode: 130 }), status).toBe(false);
-    // "error" names its code in the status words ("Exited with code 1").
-    expect(showsExitCode({ status: "error", exitCode: 1 })).toBe(false);
-    expect(showsExitCode({ status: "ok", exitCode: null })).toBe(false);
+describe("runStages (C2)", () => {
+  const diag = (source: ToolDiagnostic["source"], severity: ToolDiagnostic["severity"] = "error"): ToolDiagnostic =>
+    ({ path: "main.c", line: 3, unit: "utf8-byte", base: 1, severity, message: "x", source });
+  const r = (extra: Partial<RunResult>): RunResult => ({ status: "ok", exitCode: 0, diagnostics: [], ms: {}, ...extra });
+
+  it("a compiled program reads as its stages: compiled, ran, and its exit code", () => {
+    expect(runStages(r({ ms: { build: 480, run: 4 } }))).toEqual({ done: ["Compiled 480 ms", "Ran 4 ms"], end: "Exit 0" });
+    expect(runStages(r({ ms: { build: 1250, run: 3 } })).done[0]).toBe("Compiled 1.3 s");
+  });
+
+  it("a Python run has no compile stage", () => {
+    expect(runStages(r({ ms: { run: 41 } }))).toEqual({ done: ["Ran 41 ms"], end: "Exit 0" });
+  });
+
+  it("a non-zero exit code is the result, compiled or Python's sys.exit", () => {
+    expect(runStages(r({ status: "error", exitCode: 1, ms: { build: 300, run: 2 } })).end).toBe("Exit 1");
+    expect(runStages(r({ status: "error", exitCode: 2, ms: { run: 9 } })).end).toBe("Exit 2");
+  });
+
+  it("an error with no exit code (a Python exception) is a runtime error", () => {
+    expect(runStages(r({ status: "error", exitCode: null, ms: { run: 9 } }))).toEqual({ done: ["Ran 9 ms"], end: "Runtime error" });
+  });
+
+  it("a crash keeps its code; ok without a code says Finished", () => {
+    expect(runStages(r({ status: "crashed", exitCode: 134, ms: { build: 200, run: 1 } })).end).toBe("Crashed (exit 134)");
+    expect(runStages(r({ status: "crashed", exitCode: null })).end).toBe("Crashed");
+    expect(runStages(r({ exitCode: null, ms: { run: 5 } })).end).toBe("Finished");
+  });
+
+  it("a stopped run never shows the 130 of the interrupt", () => {
+    expect(runStages(r({ status: "stopped", exitCode: 130, ms: { build: 200, run: 900 } }))).toEqual({ done: ["Compiled 200 ms", "Ran 900 ms"], end: "Stopped" });
+    expect(runStages(r({ status: "timeout", exitCode: 130 })).end).toBe("Time limit reached");
+    expect(runStages(r({ status: "output-limit", exitCode: 130 })).end).toBe("Output limit reached");
+    expect(runStages(r({ status: "unavailable", exitCode: null })).end).toBe("Couldn't start");
+  });
+
+  it("a failed build names the stage that failed and how many errors, warnings not counted", () => {
+    const failed = (diagnostics: ToolDiagnostic[]) => runStages(r({ status: "build-failed", exitCode: null, diagnostics, ms: { build: 225 } }));
+    expect(failed([diag("clang")])).toEqual({ done: [], end: "Compile error" });
+    expect(failed([diag("clang"), diag("clang"), diag("clang", "warning")]).end).toBe("Compile errors (2)");
+    expect(failed([diag("wasm-ld")]).end).toBe("Link error");
+    expect(failed([diag("wasm-ld"), diag("wasm-ld")]).end).toBe("Link errors (2)");
+    // One compiler error among linker ones: it is the compile that failed.
+    expect(failed([diag("clang"), diag("wasm-ld")]).end).toBe("Compile errors (2)");
+    // No error to name: the general words.
+    expect(failed([]).end).toBe("Build failed");
   });
 });
 

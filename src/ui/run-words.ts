@@ -1,8 +1,9 @@
 // Words and choices about a run that the Output view and the workbench share, kept free of the DOM
-// so they are unit-tested: the run header's phase words, which exit codes it shows, and the program
-// to offer when the file that ran has no main().
+// so they are unit-tested: the run header's phase words, the run's stages and where it ended, and
+// the program to offer when the file that ran has no main().
 import { splitExtension, nameOf } from "../core/paths";
-import type { LanguageId, RunPhase, RunResult, WsPath } from "../core/types";
+import type { LanguageId, RunPhase, RunResult, RunStatus, WsPath } from "../core/types";
+import { formatMs } from "../core/format";
 
 /** "util.c was left out because it has errors." (C/C++: files the program doesn't include). */
 export function leftOutWords(paths: readonly WsPath[]): string {
@@ -38,13 +39,39 @@ export function phaseLabel(phase: RunPhase, detail: string | undefined, lang: La
   }
 }
 
+/** Where a run ended, when no exit code or error count says it better. */
+const END_WORD: Record<RunStatus, string> = {
+  ok: "Finished",
+  error: "Runtime error",
+  "build-failed": "Build failed",
+  timeout: "Time limit reached",
+  "output-limit": "Output limit reached",
+  stopped: "Stopped",
+  crashed: "Crashed",
+  unavailable: "Couldn't start",
+};
+
 /**
- * Whether the header shows "exit code N" (B13). Not for a run that was stopped (Stop, the time or
- * output limit): its 130 is the interrupt, not the program's own answer. Not for "error" either,
- * whose status words already say "Exited with code N".
+ * The run as a compiler's stages, read left to right (C2): "Compiled 480 ms", "Ran 4 ms", then
+ * where it ended, "Exit 0". A failed build names the stage that failed and its error count
+ * ("Compile errors (2)", "Link error": only the linker's errors), and shows no time. A program's own
+ * exit code is the result (compiled or Python's sys.exit); a stopped run never shows the 130 of the
+ * interrupt (B13).
  */
-export function showsExitCode(r: Pick<RunResult, "status" | "exitCode">): boolean {
-  return r.exitCode !== null && (r.status === "ok" || r.status === "crashed");
+export function runStages(r: Pick<RunResult, "status" | "exitCode" | "ms" | "diagnostics">): { done: string[]; end: string } {
+  if (r.status === "build-failed") {
+    const errors = r.diagnostics.filter((d) => d.severity === "error");
+    if (errors.length === 0) return { done: [], end: END_WORD["build-failed"] };
+    const stage = errors.every((d) => d.source === "wasm-ld") ? "Link error" : "Compile error";
+    return { done: [], end: errors.length > 1 ? `${stage}s (${errors.length})` : stage };
+  }
+  const done: string[] = [];
+  if (r.ms.build !== undefined) done.push(`Compiled ${formatMs(r.ms.build)}`);
+  if (r.ms.run !== undefined) done.push(`Ran ${formatMs(r.ms.run)}`);
+  const code = r.exitCode;
+  if (code !== null && (r.status === "ok" || r.status === "error")) return { done, end: `Exit ${code}` };
+  if (code !== null && r.status === "crashed") return { done, end: `Crashed (exit ${code})` };
+  return { done, end: END_WORD[r.status] };
 }
 
 /**

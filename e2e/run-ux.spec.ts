@@ -443,7 +443,7 @@ test.describe("B13: runs that never end, crashes, and a file without main()", ()
     await importFiles(page, [{ name: "flood.py", text: "n = 0\nwhile n < 10:\n    print(n)\n" }]);
     await openFromTree(page, "flood.py");
     expect((await run(page)).status).toBe("output-limit");
-    await expect(page.locator("#receipt")).not.toContainText("exit code");
+    await expect(page.locator("#receipt")).not.toContainText(/exit/i);
     const help = page.locator("#run-help");
     await expect(help).toHaveAttribute("data-help", "limit-output");
     await expect(help).toHaveAttribute("role", "note");
@@ -456,7 +456,7 @@ test.describe("B13: runs that never end, crashes, and a file without main()", ()
     await openFromTree(page, "spin.py");
     await setTimeLimit(page, 2);
     expect((await run(page)).status).toBe("timeout");
-    await expect(page.locator("#receipt")).not.toContainText("exit code");
+    await expect(page.locator("#receipt")).not.toContainText(/exit/i);
     const help = page.locator("#run-help");
     await expect(help).toHaveAttribute("data-help", "limit-time");
     await expect(help).toContainText("after the 2 second time limit");
@@ -470,7 +470,7 @@ test.describe("B13: runs that never end, crashes, and a file without main()", ()
     await page.locator("#run-button").click();
     await expect(page.locator("#app")).toHaveAttribute("data-runs", String(before + 1), { timeout: 30_000 });
     await expect(page.locator("#receipt")).toHaveAttribute("data-status", "stopped");
-    await expect(page.locator("#receipt")).not.toContainText("exit code");
+    await expect(page.locator("#receipt")).not.toContainText(/exit/i);
     await expect(page.locator("#run-help")).toHaveCount(0);
   });
 

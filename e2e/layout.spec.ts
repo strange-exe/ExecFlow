@@ -212,7 +212,7 @@ test("after a failed run the error jump comes first in the editor head, and it a
   // The run-log header: the error band, the facts, and the exception lifted into one button.
   const header = page.locator("#runlog");
   await expect(header).toHaveAttribute("data-failed", "");
-  await expect(header.locator("#receipt")).toContainText("Exited with code 1");
+  await expect(header.locator("#receipt .rl-end")).toHaveText("Exit 1");
   const exception = header.locator("#run-exception");
   await expect(exception).toContainText("ZeroDivisionError: division by zero");
   await expect(exception).toContainText("calc.py, line 2");
