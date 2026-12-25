@@ -53,6 +53,7 @@ import type { RunRecord } from "./print-run";
 import { createRunStepper } from "./run-stepper";
 import { FileTree } from "./tree";
 import { starterText, type TreeNode } from "./tree-model";
+import { openTakesFocus, type FocusPlace } from "./open-focus";
 
 const WORKSPACE_NAME = "Workspace";
 const AUTOSAVE_MS = 400;
@@ -659,7 +660,12 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
     const focusedAtStart = document.activeElement;
     const focusStayed = () => {
       const now = document.activeElement;
-      return now === focusedAtStart || !(now instanceof Element) || (!now.closest(".menu, dialog[open]") && !isTyping(now));
+      const place: FocusPlace = !(now instanceof Element) ? "none"
+        : now.closest(".menu") ? "menu"
+        : now.closest("dialog[open]") ? "dialog"
+        : isTyping(now) ? "typing"
+        : "other";
+      return openTakesFocus(now === focusedAtStart, place);
     };
     const job = (async () => {
       const entry = entries.find((e) => e.path === path) ?? (await store.getEntry(ws, path));
