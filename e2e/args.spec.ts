@@ -332,7 +332,7 @@ test.describe("the Arguments field's chunk can't load", () => {
     ),
   );
 
-  test("Run says so and runs nothing; once the chunk loads again, Run works and the field shows", async ({ page, browserName }) => {
+  test("Run says so and runs nothing; once the chunk loads again, Run works and the field shows", async ({ page }) => {
     await openApp(page);
     // The chunk is found by its content (its name is a hash): only it has the field's hint. (An
     // import opens show.py, which fetches the chunk: the route comes first.)
@@ -354,20 +354,8 @@ test.describe("the Arguments field's chunk can't load", () => {
     expect(await runs(page)).toBe(before);
     await expect(row(page)).toBeHidden();
     await unrouteAfterFetch(page);
-    if (browserName === "webkit") {
-      // Playwright's WebKit keeps a failed dynamic import() failed for the whole context, reloads
-      // included (lessons.md 2026-10-21; measured here too): Run keeps saying so, and never hangs.
-      await page.getByRole("button", { name: "Dismiss notice" }).click();
-      await expect(notice).toHaveAttribute("data-empty", "true");
-      await page.locator("#run-button").click();
-      await expect(notice).toHaveAttribute("data-empty", "false");
-      await expect(notice).toHaveAttribute("data-tone", "error");
-      await expect(page.locator("#app")).toHaveAttribute("data-run", "idle");
-      expect(await runs(page)).toBe(before);
-      test.info().annotations.push({ type: "webkit", description: "recovery not checked: a failed import stays failed in the context" });
-      return;
-    }
-    // Chromium and Firefox fetch the chunk again: Run works, and the field shows.
+    // Every engine fetches the chunk again (WebKit too since Playwright 1.66's build): Run works,
+    // and the field shows.
     const result = await run(page);
     expect(result.status).toBe("ok");
     expect(await printedArgv(page)).toEqual([script("show.py")]);
@@ -376,7 +364,9 @@ test.describe("the Arguments field's chunk can't load", () => {
   });
 
   test("saved arguments reach a Run that is what loads the chunk (it failed when the file reopened)", async ({ page, browserName }) => {
-    test.skip(browserName === "webkit", "a failed import() stays failed for the context in Playwright's WebKit; the held-chunk test covers WebKit");
+    // After the reload, Playwright 1.66's WebKit loads the chunk without the route seeing it (measured
+    // 2026-12-25), so the failure this test needs never happens there; the test above covers WebKit.
+    test.skip(browserName === "webkit", "the reloaded page's chunk request never reaches the route in Playwright's WebKit");
     await openApp(page);
     await importFiles(page, [{ name: "show.py", text: ARGV_PY }]);
     await openFromTree(page, "show.py");

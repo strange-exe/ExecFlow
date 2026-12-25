@@ -288,7 +288,7 @@ test.describe("the highlighting chunk can't load", () => {
     ),
   );
 
-  test("8: the dialog says so and prints nothing; once the chunk loads again, the next press prints", async ({ page, browserName }) => {
+  test("8: the dialog says so and prints nothing; once the chunk loads again, the next press prints", async ({ page }) => {
     await recordPrints(page);
     let refused = 0;
     let failing = true;
@@ -313,11 +313,6 @@ test.describe("the highlighting chunk can't load", () => {
     expect(await prints(page)).toEqual([]);
     await expect(page.locator("#print-root")).toHaveCount(0);
     failing = false;
-    if (browserName === "webkit") {
-      // Playwright's WebKit keeps a failed dynamic import() failed for the whole context (lessons.md 2026-10-21).
-      test.info().annotations.push({ type: "webkit", description: "recovery not checked: a failed import stays failed in the context" });
-      return;
-    }
     await dialog(page).getByRole("button", { name: "Open print dialog" }).click();
     await expect(app(page)).toHaveAttribute("data-print", "printing");
     expect((await prints(page)).map((p) => p.files)).toEqual([["main.py"]]);

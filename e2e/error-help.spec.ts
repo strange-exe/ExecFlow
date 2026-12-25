@@ -126,7 +126,7 @@ test.describe("the help's chunk", () => {
     expect((await bodies.settled()).filter((c) => c.table)).toHaveLength(1);
   });
 
-  test("can't load: the error shows without help, and a later run brings it", async ({ page, browserName }) => {
+  test("can't load: the error shows without help, and a later run brings it", async ({ page }) => {
     await openApp(page);
     await importFiles(page, [{ name: "typo.py", text: TYPO_PY }]);
     await openFromTree(page, "typo.py");
@@ -152,14 +152,6 @@ test.describe("the help's chunk", () => {
     await unrouteAfterFetch(page);
     await showPanel(page, "output");
     expect((await run(page)).status).toBe("error");
-    // Playwright's WebKit keeps a failed dynamic import() failed for the whole context (lessons.md
-    // 2026-10-21; design.spec records the same for the Shortcuts list): there the error keeps
-    // showing without help, and nothing hangs.
-    if (browserName === "webkit") {
-      await expect(page.locator(".err-help")).toHaveCount(0);
-      test.info().annotations.push({ type: "webkit", description: "recovery not checked: a failed import stays failed in the context" });
-      return;
-    }
     await expect(runHelp(page)).toHaveAttribute("data-help", "py-name-suggest");
   });
 });

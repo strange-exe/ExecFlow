@@ -47,7 +47,7 @@ const RUNTIME = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_s
 const FLOWCHART_OFFLINE = [
   /^request failed: http:\/\/127\.0\.0\.1:\d+\/flowchart\/[^ ]+\.wasm /,
   /^no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/flowchart\/[^"]+\.wasm","error":\{\}\}\]$/,
-  /^Failed to load resource: FetchEvent\.respondWith received an error: no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/flowchart\//,
+  /^(?:Failed to load resource: )?FetchEvent\.respondWith received an error: no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/flowchart\//,
   /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/flowchart\/[^ ]+\.wasm\.$/,
 ];
 test.use(tolerating(...FLOWCHART_OFFLINE));
@@ -91,7 +91,7 @@ test.describe("offline before Python's first use", () => {
       /^Failed to load resource: The Internet connection appears to be offline\.$/,
       /^request failed: http:\/\/127\.0\.0\.1:\d+\/pyodide\/[^ ]+ /,
       /^no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/pyodide\/[^"]+","error":\{\}\}\]$/,
-      /^Failed to load resource: FetchEvent\.respondWith received an error: no-response: no-response :: .*\/pyodide\//,
+      /^(?:Failed to load resource: )?FetchEvent\.respondWith received an error: no-response: no-response :: .*\/pyodide\//,
       /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/pyodide\/[^ ]+\.$/,
       // The offline check's own request (Chromium's console line; WebKit's page error, split at "http:/").
       /^Failed to load resource: net::ERR_FAILED$/,
@@ -222,7 +222,7 @@ test.describe("a package never downloaded, first imported offline", () => {
       /^Failed to load resource: The Internet connection appears to be offline\.$/,
       // WebKit: the service worker's CacheFirst route has no cached copy and no network.
       /^no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/pyodide\/[^"]+\.whl","error":\{\}\}\]$/,
-      /^Failed to load resource: FetchEvent\.respondWith received an error: no-response: no-response :: .*\.whl/,
+      /^(?:Failed to load resource: )?FetchEvent\.respondWith received an error: no-response: no-response :: .*\.whl/,
       /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/pyodide\/[^ ]+\.whl\.$/,
       /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/,
       // The offline check's own request (Chromium's console line; WebKit's page error, split at "http:/").

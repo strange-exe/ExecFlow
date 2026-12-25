@@ -627,15 +627,15 @@ test.describe("the Shortcuts list's chunk", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     expect(refused).toBeGreaterThan(0);
     await unrouteAfterFetch(page);
-    // Playwright's WebKit keeps a failed dynamic import() failed for the whole context (lessons.md
-    // 2026-10-21; args.spec records the same): the button keeps saying so there, and never hangs.
     await page.getByRole("button", { name: "Dismiss notice" }).click();
     await expect(notice).toHaveAttribute("data-empty", "true");
     await page.locator("#shortcuts-button").click();
+    // Playwright 1.66's WebKit retries most failed import()s, but not this one (also asked for by a
+    // modulepreload; measured 2026-12-25): the button keeps saying so there, and never hangs.
     if (browserName === "webkit") {
       await expect(notice).toHaveAttribute("data-empty", "false");
       await expect(notice).toHaveAttribute("data-tone", "error");
-      test.info().annotations.push({ type: "webkit", description: "recovery not checked: a failed import stays failed in the context" });
+      test.info().annotations.push({ type: "webkit", description: "recovery not checked: this failed import stays failed in the context" });
       return;
     }
     await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();

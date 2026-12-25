@@ -447,7 +447,7 @@ test.describe("offline", () => {
     tolerating(
       /^request failed: http:\/\/127\.0\.0\.1:\d+\/flowchart\/[^ ]+\.wasm /,
       /^no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/flowchart\/[^"]+\.wasm","error":\{\}\}\]$/,
-      /^Failed to load resource: FetchEvent\.respondWith received an error: no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/flowchart\//,
+      /^(?:Failed to load resource: )?FetchEvent\.respondWith received an error: no-response: no-response :: \[\{"url":"http:\/\/127\.0\.0\.1:\d+\/flowchart\//,
       /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/flowchart\/[^ ]+\.wasm\.$/,
     ),
   );

@@ -1144,7 +1144,7 @@ test.describe("the dialog's chunk fails to load", () => {
   // The aborted chunk requests are this test's own doing; they are the only failures tolerated, with the
   // console line Chromium logs for each (it names no URL).
   test.use(tolerating(/^request failed: http:\/\/127\.0\.0\.1:\d+\/assets\/[\w-]+\.(js|css) /, /^Failed to load resource: net::ERR_FAILED$/));
-  test("a notice says the image tool couldn't open, and the next try loads it", async ({ page, browserName }) => {
+  test("a notice says the image tool couldn't open, and the next try loads it", async ({ page }) => {
     await openWith(page);
     await selectFixtureLines(page);
     await page.route(/\/assets\/[\w-]+\.(js|css)$/, (route) => route.abort("failed"));
@@ -1158,8 +1158,6 @@ test.describe("the dialog's chunk fails to load", () => {
     await expect(page.locator(".notice-host .notice")).toHaveAttribute("data-tone", "error");
     await expect(dialogOf(page)).toHaveCount(0);
     await page.unroute(/\/assets\/[\w-]+\.(js|css)$/);
-    // Playwright's WebKit keeps a failed dynamic import failed for the whole context (lessons, 2026-10-21).
-    test.skip(browserName === "webkit", "WebKit keeps the failed import: no second try in this context");
     await openFromFileMenu(page, ITEM);
     await previewReady(page);
   });
