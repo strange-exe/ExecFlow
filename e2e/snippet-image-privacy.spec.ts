@@ -14,7 +14,7 @@ test.use({ serviceWorkers: "block", launchOptions: { firefoxUserPrefs: { "privac
 test("27: with resist-fingerprinting, Download gives the real image or the privacy refusal, never placeholder pixels", async ({ page }, info) => {
   await openWith(page);
   await selectFixtureLines(page);
-  await openFromFileMenu(page, /^Capture snippet of main\.py, lines 2 to 3\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 2 to 3 of main\.py\.\.\./);
   await previewReady(page);
   const t = await tokens(page);
   const app = page.locator("#app");

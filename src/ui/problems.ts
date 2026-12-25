@@ -32,6 +32,15 @@ export function countProblems(list: readonly Problem[]): ProblemCounts {
   };
 }
 
+/**
+ * The name of a tab that shows the problems count beside its word: "Problems 2 (1 error, 1 note)".
+ * Its word and the number it shows come first, side by side, so the name holds what is seen (WCAG
+ * 2.5.3); the parentheses say what the number is made of.
+ */
+export function countedName(word: string, c: ProblemCounts): string {
+  return c.total ? `${word} ${c.total} (${describeCounts(c)})` : word;
+}
+
 /** "2 errors, 1 warning" (empty when there are none). */
 export function describeCounts(c: ProblemCounts): string {
   const parts = [c.errors ? plural(c.errors, "error") : "", c.warnings ? plural(c.warnings, "warning") : ""].filter(Boolean);

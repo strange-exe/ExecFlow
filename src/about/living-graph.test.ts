@@ -1,7 +1,8 @@
 // The About page's hero program (redesign 9, "Living Graph"): sum_evens in Python, C and C++, its
 // flowchart's nodes, and the trace of one run that drives every count and animation on the page.
 import { describe, expect, it } from "vitest";
-import { EDGES, LANGS, LANG_ORDER, LAST, NODES, OUTPUT, STATES, TRACE, labelsOf, nodeOfLine, readout, runLabel, sourceOf, springStep, stepFor, tabFor } from "./living-graph";
+import { EDGES, LANGS, LANG_ORDER, LAST, NODES, OUTPUT, STATES, TRACE, describeNode, labelsOf, nodeOfLine, readout, runLabel, sourceOf, springStep, stepFor, tabFor } from "./living-graph";
+import { labelInName } from "../core/label-in-name";
 
 const BS = String.fromCharCode(92);
 
@@ -185,5 +186,28 @@ describe("a nudged node's spring", () => {
     const o = nudged();
     expect(springStep(o, -0.01)).toBe(false);
     expect(o).toEqual(nudged());
+  });
+});
+
+describe("a node's accessible name", () => {
+  it("holds what the node shows, its label then its count badge, in that order (WCAG 2.5.3)", () => {
+    const times = String.fromCodePoint(0xd7);
+    for (const lang of LANG_ORDER) {
+      const labels = labelsOf(LANGS[lang]);
+      for (const id of NODES) {
+        for (const count of [0, 1, 3]) {
+          const shown = `${labels[id]}${count > 0 ? times + count : ""}`;
+          const name = describeNode(id, labels, 4, count);
+          expect(labelInName(shown, name), `${lang} ${id} x${count}: "${shown}" in "${name}"`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("says the count right after the label, then the line and where it leads", () => {
+    const labels = labelsOf(LANGS.py);
+    expect(describeNode("start", labels, 0, 1)).toBe("Start, 1 run.");
+    expect(describeNode("end", labels, 0, 0)).toBe("End, not run yet.");
+    expect(describeNode("add", labels, 5, 3)).toBe("Step total += n, 3 runs, line 5. Leads back to the loop.");
   });
 });

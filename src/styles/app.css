@@ -468,7 +468,11 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.file-badge:empty { visibility: hidden; }
+/* The word, from data-word (file-badge.ts: drawn, not held as text, so the row's shown words are
+   its name alone). The second declaration gives it an empty alternative text where supported; the
+   badge is aria-hidden either way. */
+.file-badge::after { content: attr(data-word); content: attr(data-word) / ""; }
+.file-badge[data-word=""] { visibility: hidden; }
 /* A. Sheet: a folded page in the muted tier, the extension in the secondary tier, clear of the fold
    (the right padding is the fold's width). The page is a border filling the box under a mask: a
    border takes a system colour in forced colours, where a fill turns into Canvas. */
@@ -482,7 +486,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 16'%3E%3Cpath d='M3 .5h19.5l5 5V13a2.5 2.5 0 0 1-2.5 2.5H3A2.5 2.5 0 0 1 .5 13V3A2.5 2.5 0 0 1 3 .5zM22.5 .5v5h5' fill='none' stroke='%23000' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 16'%3E%3Cpath d='M3 .5h19.5l5 5V13a2.5 2.5 0 0 1-2.5 2.5H3A2.5 2.5 0 0 1 .5 13V3A2.5 2.5 0 0 1 3 .5zM22.5 .5v5h5' fill='none' stroke='%23000' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
-.file-badge[data-look="sheet"]:empty::before { content: none; }
+.file-badge[data-look="sheet"][data-word=""]::before { content: none; }
 /* Three letters one step smaller, inside the page's edge (10 px at 16). */
 .file-badge[data-look="sheet"]:is([data-kind="cpp"], [data-kind="text"]) { font-size: calc(var(--bs) * 0.625); letter-spacing: -0.06em; }
 /* B. Hue key: the word in its language's syntax colour, a 2 px key bar before it. */
@@ -497,7 +501,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
    square-cornered, plain text an outline. */
 .file-badge[data-look="tile"] { padding: 0 calc(var(--bs) * 0.25); border-radius: calc(var(--bs) * 0.15); background: var(--text-secondary); color: var(--board); }
 .file-badge[data-look="tile"][data-kind="python"] { border-radius: calc(var(--bs) / 2); }
-.file-badge[data-look="tile"]:is([data-kind="text"], :empty) { background: none; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--text-muted); }
+.file-badge[data-look="tile"]:is([data-kind="text"], [data-word=""]) { background: none; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--text-muted); }
 /* Tag (Workbench, 2026-11-18): the extension word in mono, the muted ink, left-aligned, no shape;
    the name beside it carries the row. text-muted is checked 4.5:1 on every row ground (contrast.ts). */
 .file-badge[data-look="tag"] { justify-content: start; color: var(--text-muted); font-weight: var(--w-label); font-size: 11px; letter-spacing: 0; }

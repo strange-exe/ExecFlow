@@ -51,8 +51,13 @@ function spoken(...parts: (string | false | undefined)[]): string {
   return parts.filter((p): p is string => !!p).join(", ");
 }
 
+/**
+ * The keys as keycaps, a space between each: the row is a flex box, where the spaces draw nothing,
+ * but they keep the caps' words apart for the name check (WCAG 2.5.3: axe read "CtrlEnter").
+ */
 function keycaps(keys: string): (Node | string)[] {
-  return keyParts(keys).flatMap((p): (Node | string)[] => (p.word ? [h("span", { class: "palette-or" }, p.word)] : p.caps!.map((c) => h("kbd", { class: "keycap" }, c))));
+  const parts = keyParts(keys).flatMap((p): Node[] => (p.word ? [h("span", { class: "palette-or" }, p.word)] : p.caps!.map((c) => h("kbd", { class: "keycap" }, c))));
+  return parts.flatMap((n, i) => (i ? [" ", n] : [n]));
 }
 
 /** Opens the palette (or switches the open one to `mode`). `opener`: where focus goes back. */
@@ -130,7 +135,10 @@ function build(api: PaletteApi, mode: PaletteMode, opener: HTMLElement | null): 
         },
         icon("file", "palette-icon"),
         h("span", { class: "palette-label palette-name" }, ...marked(name, option.hits)),
-        folder ? h("span", { class: "palette-detail" }, folder) : null,
+        // Shown as said ("in labs"), each part a word apart (the spaces draw nothing in the flex row).
+        folder ? " " : null,
+        folder ? h("span", { class: "palette-detail" }, `in ${folder}`) : null,
+        option.current ? " " : null,
         option.current ? h("span", { class: "palette-detail" }, "open now") : null,
       );
     }
@@ -139,6 +147,7 @@ function build(api: PaletteApi, mode: PaletteMode, opener: HTMLElement | null): 
       "div",
       { class: "palette-option", role: "option", id, "aria-selected": "false", "aria-label": spoken(c.label, c.keys), "data-kind": "command", "data-command": c.id },
       h("span", { class: "palette-label" }, ...marked(c.label, option.hits)),
+      c.keys ? " " : null,
       c.keys ? h("span", { class: "palette-keys" }, ...keycaps(c.keys)) : null,
     );
   }

@@ -628,7 +628,8 @@ test.describe("phones", () => {
     expect(await page.locator("#console").evaluate((el) => (el as HTMLElement).innerText)).toContain("Name: Ada\nHello, Ada");
     // Problems carries its count in the console's tab (All output is open).
     await expect(page.locator("#ptab-problems .count")).toHaveText("2");
-    await expect(page.locator("#ptab-problems")).toHaveAccessibleName("Problems, 1 error, 1 note");
+    // Its name starts with what it shows, the word and the count (WCAG 2.5.3), then what the count is.
+    await expect(page.locator("#ptab-problems")).toHaveAccessibleName("Problems 2 (1 error, 1 note)");
     // The Problems view is one ground: the list fills its body to the foot (review D: it ended at
     // its last row, with the panel's own ground below); the dock's foot follows it.
     // The run's stepper rows join the dock a beat after the run and move the tabs down: tap once

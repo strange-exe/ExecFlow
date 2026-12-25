@@ -10,6 +10,7 @@ import {
   sizeText, writeImageOptions, type ImageOptions,
 } from "./snippet-dialog";
 import { shown as domShown } from "../ui/dom";
+import { labelInName } from "./label-in-name";
 
 // Special characters are built from their code points: this file stays ASCII.
 const ELL = String.fromCodePoint(0x2026);
@@ -71,17 +72,19 @@ describe("labels", () => {
     expect(lineWords(4, 12)).toBe("lines 4 to 12");
   });
 
-  it("menuLabel with a name (the file menu)", () => {
-    expect(menuLabel(plan(4, 12), "main.py")).toBe("Capture snippet of main.py, lines 4 to 12...");
-    expect(menuLabel(plan(7, 7), "main.py")).toBe("Capture snippet of main.py, line 7...");
+  it("menuLabel with a name (the file menu): the row's words first, as it shows them (WCAG 2.5.3), then the file", () => {
+    expect(menuLabel(plan(4, 12), "main.py")).toBe("Capture snippet, lines 4 to 12 of main.py...");
+    expect(menuLabel(plan(7, 7), "main.py")).toBe("Capture snippet, line 7 of main.py...");
     expect(menuLabel({ ok: false, reason: "empty" }, "main.py")).toBe("Capture snippet of the selected lines...");
     expect(menuLabel({ ok: false, reason: "blank" }, "main.py")).toBe("Capture snippet of the selected lines...");
-    expect(menuLabel({ ok: false, reason: "cap", count: 412, first: 1, last: 412 }, "main.py")).toBe("Capture snippet of main.py, lines 1 to 412...");
-    expect(menuLabel(plan(4, 12), "assignment_3_final_version_2.py")).toBe(`Capture snippet of assignment_3_fin${ELL}on_2.py, lines 4 to 12...`);
+    expect(menuLabel({ ok: false, reason: "cap", count: 412, first: 1, last: 412 }, "main.py")).toBe("Capture snippet, lines 1 to 412 of main.py...");
+    expect(menuLabel(plan(4, 12), "assignment_3_final_version_2.py")).toBe(`Capture snippet, lines 4 to 12 of assignment_3_fin${ELL}on_2.py...`);
+    // The row shows "Capture snippet..." over "lines 4 to 12" (snippet-image.ts menuItems).
+    expect(labelInName("Capture snippet... lines 4 to 12", menuLabel(plan(4, 12), "main.py"))).toBe(true);
   });
 
   it("menuLabel shows a direction character as a tag and never splits the tag", () => {
-    expect(menuLabel(plan(1, 1), `a${RLO}b.py`)).toBe("Capture snippet of a[U+202E]b.py, line 1...");
+    expect(menuLabel(plan(1, 1), `a${RLO}b.py`)).toBe("Capture snippet, line 1 of a[U+202E]b.py...");
     const long = `${"x".repeat(10)}${RLO}${"y".repeat(20)}.py`;
     const label = menuLabel(plan(1, 1), long);
     expect(label).not.toContain(RLO);

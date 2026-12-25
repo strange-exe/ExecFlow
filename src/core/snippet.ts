@@ -99,8 +99,9 @@ export const lineWords = (first: number, last: number): string => (first === las
 export const MENU_NAME_UNITS = 24;
 
 /**
- * The file menu's item (with the file's name) and the code menu's (`name` null): "Capture snippet
- * of main.py, lines 4 to 12...". Built from the plan, so the whole-line rule shows before the click.
+ * The file menu's item (with the file's name: "Capture snippet, lines 4 to 12 of main.py...") and
+ * the code menu's (`name` null: "Capture snippet of lines 4 to 12..."). Built from the plan, so the
+ * whole-line rule shows before the click.
  */
 /** The lines a menu's Capture item will draw, for its group's caption ("lines 4 to 12"), or null when it can't say. */
 export function menuLines(plan: LinePlan): string | null {
@@ -112,7 +113,9 @@ export function menuLabel(plan: LinePlan, name: string | null): string {
   if (!plan.ok && plan.reason !== "cap") return "Capture snippet of the selected lines...";
   const lines = lineWords(plan.first, plan.last);
   if (name === null) return `Capture snippet of ${lines}...`;
-  return `Capture snippet of ${fitName(labelUnits(shown(nameOf(name))), () => 1, MENU_NAME_UNITS)}, ${lines}...`;
+  // The file menu's row shows "Capture snippet..." over the lines: the name says those words first,
+  // in that order (WCAG 2.5.3), then the file.
+  return `Capture snippet, ${lines} of ${fitName(labelUnits(shown(nameOf(name))), () => 1, MENU_NAME_UNITS)}...`;
 }
 
 // ---------------------------------------------------------------- colours (the choices and tokens: core/snippet-dialog.ts)

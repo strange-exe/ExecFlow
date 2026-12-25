@@ -162,7 +162,7 @@ export function createSnippetCapture(deps: CaptureDeps): SnippetCapture {
       if (!file) return [];
       const plan = pickLines(file.state);
       // Flow rail: its own group captioned with the file, the lines on the row's second line; the
-      // name keeps all of it ("Capture snippet of main.py, lines 2 to 3...").
+      // name keeps all of it, the row's words first ("Capture snippet, lines 2 to 3 of main.py...").
       const lines = menuLines(plan);
       return [
         {

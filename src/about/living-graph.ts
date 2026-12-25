@@ -242,12 +242,16 @@ export function springStep(o: Spring, seconds: number): boolean {
 
 const KIND_WORD: Readonly<Record<Kind, string>> = { term: "", proc: "Step", loop: "Loop", dec: "Decision", io: "Output" };
 
-/** A node's accessible name: what it is, its line, where it leads, and how often it ran. */
+/**
+ * A node's accessible name: what it is, how often it ran, its line, and where it leads. The count
+ * comes right after the label, as the node shows them (its words, then the "x3" badge): a name
+ * that holds what is shown, in order (WCAG 2.5.3, axe's label-content-name-mismatch).
+ */
 export function describeNode(id: NodeId, labels: Record<NodeId, string>, line: number, count: number): string {
-  let s = id === "start" || id === "end" ? `${labels[id]}.` : `${KIND_WORD[KIND[id]]} ${labels[id]}, line ${line}.`;
+  const ran = count > 0 ? `${count} ${count === 1 ? "run" : "runs"}` : "not run yet";
+  let s = id === "start" || id === "end" ? `${labels[id]}, ${ran}.` : `${KIND_WORD[KIND[id]]} ${labels[id]}, ${ran}, line ${line}.`;
   if (id === "loop") s += ` Next n leads to the decision, done leads to ${labels.out}.`;
   if (id === "test") s += ` Yes leads to ${labels.add}, no leads back to the loop.`;
   if (id === "add") s += " Leads back to the loop.";
-  s += count > 0 ? ` Ran ${count} ${count === 1 ? "time" : "times"}.` : " Not run yet.";
   return s;
 }

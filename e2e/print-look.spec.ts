@@ -100,7 +100,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       await selectFixtureLines(page);
       await showFiles(page);
       await page.locator("#file-actions").click();
-      await page.getByRole("menuitem", { name: /^Capture snippet of main\.py, lines 2 to 3/ }).click();
+      await page.getByRole("menuitem", { name: /^Capture snippet, lines 2 to 3 of main\.py/ }).click();
       await previewReady(page, "match numbers name");
       const toggle = dialogOf(page).getByRole("checkbox", { name: '"Made with ExecFlow" line' });
       await expect(toggle).toBeChecked();

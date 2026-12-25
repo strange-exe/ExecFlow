@@ -19,7 +19,7 @@ test.use({ serviceWorkers: "block" });
 test.setTimeout(120_000);
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const ITEM = /^Capture snippet of main\.py, lines 2 to 3\.\.\./;
+const ITEM = /^Capture snippet, lines 2 to 3 of main\.py\.\.\./;
 const TITLE = "Capture snippet of lines 2 to 3";
 const DESCRIPTION = `Preview of main.py, lines 2 to 3, in the editor's colours; line numbers shown; file name shown. Plain frame, medium background, "Made with ExecFlow" under the card.`;
 /**
@@ -220,7 +220,7 @@ test("2 (not ready): Copy during a render still writes inside the click; the PNG
   const text = Array.from({ length: 300 }, (_, i) => `value_${i} = ${i}`).join("\n") + "\n";
   await openWith(page, [{ name: "main.py", text }]);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of main\.py, lines 1 to 300\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 300 of main\.py\.\.\./);
   await previewReady(page, "match numbers name");
   test.skip(!(await canCopy(page)), `${browserName} offers no image copy`);
   const withNumbers = pngInfo(await previewPng(page)).width;
@@ -330,14 +330,14 @@ test("5: refusals before opening: nothing selected, blank-free cursor, the head 
   await refuse(async () => {
     await showFiles(page);
     await page.locator("#file-actions").click();
-    await page.getByRole("menuitem", { name: "Capture snippet of long.py, lines 1 to 301..." }).click();
+    await page.getByRole("menuitem", { name: "Capture snippet, lines 1 to 301 of long.py..." }).click();
   }, "That's 301 lines. An image can show up to 300, so select fewer lines.", "cap");
 });
 
 test("6: 300 lines fit at scale 2; case B steps down to 1.5 and says so, and its card's last row and column are opaque edge", async ({ page }) => {
   await openWith(page, [{ name: "x.py", text: "x\n".repeat(300) }, { name: "b.py", text: CASE_B }]);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of x\.py, lines 1 to 300\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 300 of x\.py\.\.\./);
   await previewReady(page);
   // Round 1's 730 x 13639 card in the medium background (64 bitmap px each side).
   await expectDownload(page, "x-py-lines-1-300.png", [858, 13767]);
@@ -346,7 +346,7 @@ test("6: 300 lines fit at scale 2; case B steps down to 1.5 and says so, and its
   await page.keyboard.press("Escape");
   await openFromTree(page, "b.py");
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of b\.py, lines 1 to 200\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 200 of b\.py\.\.\./);
   await previewReady(page);
   // 1041 x 4633.5 CSS px: 2x is 2082 x 9267 = 19,293,894 px, over the area cap; 1.5x fits.
   const png = await expectDownload(page, "b-py-lines-1-200.png", [1562, 6951]);
@@ -461,7 +461,7 @@ for (const { vp, files } of NOTHING_MOVES) {
       if (file === "main.py") await selectFixtureLines(page);
       else await selectAll(page);
       if (vp.width < 900) await page.locator(".drawer-toggle").click();
-      await openFromFileMenu(page, file === "main.py" ? ITEM : /^Capture snippet of b\.py, lines 1 to 200\.\.\./);
+      await openFromFileMenu(page, file === "main.py" ? ITEM : /^Capture snippet, lines 1 to 200 of b\.py\.\.\./);
       await previewReady(page);
       const first = await boxes();
       if (vp.width === 1440) {
@@ -518,7 +518,7 @@ for (const key of ["Enter", "Space"] as const) {
       await page.keyboard.press("c");
       if (((await page.evaluate(() => document.activeElement?.querySelector(".menu-label")?.textContent)) ?? "").startsWith("Capture snippet")) break;
     }
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Capture snippet of main.py, lines 2 to 3...");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Capture snippet, lines 2 to 3 of main.py...");
     await page.keyboard.press(key);
     await previewReady(page);
     const primary = (await canCopy(page)) ? copyButton(page) : downloadButton(page);
@@ -799,7 +799,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1093, height: 504 }, { 
     await openFromTree(page, "b.py");
     await selectAll(page);
     if (!side) await page.locator(".drawer-toggle").click();
-    await openFromFileMenu(page, /^Capture snippet of b\.py, lines 1 to 200\.\.\./);
+    await openFromFileMenu(page, /^Capture snippet, lines 1 to 200 of b\.py\.\.\./);
     await previewReady(page);
     await (side ? sideMode(page) : normalMode(page));
   });
@@ -910,7 +910,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       await openFromTree(page, "big.py");
       await selectAll(page);
       if (vp.width < 900) await page.locator(".drawer-toggle").click();
-      await openFromFileMenu(page, /^Capture snippet of big\.py, lines 1 to 2\.\.\./);
+      await openFromFileMenu(page, /^Capture snippet, lines 1 to 2 of big\.py\.\.\./);
       await expect(dialogOf(page)).toHaveAttribute("data-preview", "too-big", { timeout: 30_000 });
       await expect(dialogOf(page).locator(".snippet-frame-text")).toHaveText("That selection is too big for one image. Close this and select fewer or shorter lines.");
       await expect(dialogOf(page).locator("#snippet-frame")).toHaveAttribute("aria-label", "No preview: that selection is too big for one image.");
@@ -933,7 +933,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 test("17: a tall preview is a named, focusable image, whole in Fit; at Actual size it scrolls by keyboard and shows ink at its end", async ({ page }) => {
   await openWith(page, [{ name: "b.py", text: CASE_B }]);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of b\.py, lines 1 to 200\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 200 of b\.py\.\.\./);
   await previewReady(page);
   const frame = dialogOf(page).locator("#snippet-frame");
   await expect(frame).toHaveAttribute("role", "img");
@@ -1016,7 +1016,7 @@ test("18: special characters: a direction override is drawn in --danger; the edi
   await pasteCode(page, `x = "a${rlo}b"\n`);
   await expect(page.locator(".cm-line").first().locator(".cm-specialChar")).toHaveCount(1);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of main\.py, line 1\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, line 1 of main\.py\.\.\./);
   await previewReady(page);
   const t = await tokens(page);
   const px = decodeRgba(await previewPng(page));
@@ -1190,7 +1190,7 @@ test("reduced motion: nothing in the dialog or the code menu animates or transit
 test("21: plain text renders with no 'colours missing' note", async ({ page }) => {
   await openWith(page, [{ name: "notes.txt", text: "first line\nsecond line\n" }]);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of notes\.txt, lines 1 to 2\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 2 of notes\.txt\.\.\./);
   await previewReady(page);
   await expect(dialogOf(page).locator("#snippet-partial")).toHaveCount(0);
 });
@@ -1213,7 +1213,7 @@ test("22: a slow re-render keeps the last good preview, says so after 400 ms, th
     });
     w.__firstObserver.observe(document.body, { attributes: true, childList: true, subtree: true, characterData: true });
   });
-  await openFromFileMenu(page, /^Capture snippet of main\.py, lines 1 to 300\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 300 of main\.py\.\.\./);
   const dialog = dialogOf(page);
   const status = dialog.locator("#snippet-status");
   await previewReady(page, "match numbers name");
@@ -1401,7 +1401,7 @@ test("25 (d): not ready: a slowed render, and a readback that is white only off 
     const text = Array.from({ length: 300 }, (_, i) => `value_${i} = ${i}`).join("\n") + "\n";
     await openWith(page, [{ name: "long.py", text }]);
     await selectAll(page);
-    await openFromFileMenu(page, /^Capture snippet of long\.py, lines 1 to 300\.\.\./);
+    await openFromFileMenu(page, /^Capture snippet, lines 1 to 300 of long\.py\.\.\./);
     await previewReady(page);
     test.skip(!(await canCopy(page)), `${browserName} offers no image copy`);
     await page.evaluate(() => {
@@ -1444,7 +1444,7 @@ test("26 (b): a copy waiting for its render when the dialog closes still ends, i
   const text = Array.from({ length: 300 }, (_, i) => `value_${i} = ${i}`).join("\n") + "\n";
   await openWith(page, [{ name: "calc.py", text }]);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of calc\.py, lines 1 to 300\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 300 of calc\.py\.\.\./);
   await previewReady(page);
   test.skip(!(await canCopy(page)), `${browserName} offers no image copy`);
   // What the dialog showed when it closed: the export's render must still have been running then.
@@ -1528,7 +1528,7 @@ test.describe("28: Joined symbols (Chromium)", () => {
     // No comment in the file: the editor shows no italic code, so the image's own wait must ask for the face.
     await openWith(page, [{ name: "plain.py", text: "def add(a, b):\n    return a + b\n" }]);
     await selectAll(page);
-    await openFromFileMenu(page, /^Capture snippet of plain\.py, lines 1 to 2\.\.\./);
+    await openFromFileMenu(page, /^Capture snippet, lines 1 to 2 of plain\.py\.\.\./);
     await previewReady(page);
     const loads = await page.evaluate(() => (window as unknown as { __loads: { font: string; drawn: boolean }[] }).__loads);
     expect(loads.filter((l) => /^italic 400 \d+(\.\d+)?px .*Geist Mono/.test(l.font) && !l.drawn), JSON.stringify(loads)).not.toHaveLength(0);
@@ -1723,7 +1723,7 @@ test("33: the dialog is described by the preview's label, and by the gaps note w
   await page.mouse.up();
   await page.keyboard.up(MOD);
   await expect(page.locator(BANDS)).toHaveCount(2);
-  await openFromFileMenu(page, /^Capture snippet of main\.py, lines 1 to 5\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 5 of main\.py\.\.\./);
   await previewReady(page);
   await expect(dialogOf(page)).toHaveAccessibleDescription(/The image includes the lines between your selections\./);
 });
@@ -1829,7 +1829,7 @@ test("35: the scale gives the exact PNG size at 1x, 2x and 3x; the size line say
   // Case B at 3x: 3x and 2x are over the area cap; 1.5x fits, and the note under Scale says so (at once too).
   await openFromTree(page, "b.py");
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of b\.py, lines 1 to 200\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 200 of b\.py\.\.\./);
   await previewReady(page);
   expect(await sizeAtChange("#snippet-scale-3"), "the stepped size at the change").toEqual(["1562 x 6951 px", "3x is too big for this image, so it is 1.5x."]);
   await previewReady(page, "match numbers name 3x medium plain");
@@ -1939,7 +1939,7 @@ test("38: highlighted lines: a band behind the listed lines, nothing dimmed; the
   const text = "def add(a, b):\n    total = a + b\n    return total\n\nprint(add(2, 3))\n";
   await openWith(page, [{ name: "calc.py", text }]);
   await selectAll(page);
-  await openFromFileMenu(page, /^Capture snippet of calc\.py, lines 1 to 5\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 5 of calc\.py\.\.\./);
   await previewReady(page);
   const t = await tokens(page);
   const mark = markOf(t);
@@ -2019,7 +2019,7 @@ test("38: highlighted lines: a band behind the listed lines, nothing dimmed; the
   await page.keyboard.press("Escape");
   // (Only the highlight changed, so nothing was written; a stored value would hold no highlight either.)
   expect((await page.evaluate(() => localStorage.getItem("codeeditor:snippet-image"))) ?? "").not.toContain("highlight");
-  await openFromFileMenu(page, /^Capture snippet of calc\.py, lines 1 to 5\.\.\./);
+  await openFromFileMenu(page, /^Capture snippet, lines 1 to 5 of calc\.py\.\.\./);
   await previewReady(page, "match numbers name 2x medium plain");
   await expect(field).toHaveValue("");
 });
@@ -2164,7 +2164,7 @@ const TREE_C = (() => {
   lines.push("int main(void) {", '    printf("Number of leaf nodes: %d", step0(1));', "    return 0;", "}", "");
   return lines.join("\n");
 })();
-const TREE_ITEM = /^Capture snippet of tree\.c, lines 1 to 67\.\.\./;
+const TREE_ITEM = /^Capture snippet, lines 1 to 67 of tree\.c\.\.\./;
 
 /** The dialog's elements that scroll now (either way), by class or id. */
 const scrollers = (page: Page) =>
@@ -2266,7 +2266,7 @@ for (const scheme of ["light", "dark"] as const) {
     // Four lines (line 3 is blank, and a blank last line is never captured).
     for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
     await expect(page.locator("#status-pos")).toHaveText("Ln 5, Col 1");
-    await openFromFileMenu(page, /^Capture snippet of tree\.c, lines 1 to 4\.\.\./);
+    await openFromFileMenu(page, /^Capture snippet, lines 1 to 4 of tree\.c\.\.\./);
     await previewReady(page);
     await wholeInStage(page, "4 lines");
     const small = await dialog.locator("#snippet-frame canvas").evaluate((c) => ({ shown: c.getBoundingClientRect().width, drawn: (c as HTMLCanvasElement).width / 2 }));

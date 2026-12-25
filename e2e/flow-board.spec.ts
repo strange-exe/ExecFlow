@@ -189,11 +189,12 @@ test.describe("from 1100 px", () => {
     const top = page.locator(".topbar");
     await expect(top.locator(".brand-mark")).toBeVisible();
     await expect(top.getByRole("list", { name: "Open file" })).toContainText("main.py");
-    for (const name of ["Search or run a command", "Layout", "Shortcuts", "Settings"]) {
+    // Search is named with the keycap it shows ("Search or run a command, Ctrl P": WCAG 2.5.3).
+    for (const name of [/^Search or run a command, \S+ P$/, "Layout", "Shortcuts", "Settings"]) {
       const control = top.getByRole("button", { name, exact: true });
-      await expect(control, name).toBeVisible();
+      await expect(control, String(name)).toBeVisible();
       const b = (await control.boundingBox())!;
-      expect(Math.min(b.width, b.height), name).toBeGreaterThanOrEqual(24);
+      expect(Math.min(b.width, b.height), String(name)).toBeGreaterThanOrEqual(24);
     }
     await expect(top.getByRole("link", { name: "About ExecFlow" })).toBeVisible();
     await expect(top.locator("#sync-slot")).toBeVisible();

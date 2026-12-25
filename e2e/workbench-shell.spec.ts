@@ -297,7 +297,7 @@ test.describe("phones", () => {
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toHaveAccessibleName("Code");
     await expect(items.nth(1)).toHaveAccessibleName("Flowchart");
-    await expect(items.nth(2)).toHaveAccessibleName(/^Output, 1 error/);
+    await expect(items.nth(2)).toHaveAccessibleName(/^Output 1 \(1 error/);
     for (const el of await items.all()) expect(Math.round((await el.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     expect(Math.round((await box(page, "#run-button")).height)).toBe(52);
     const all = page.locator("#dock-toggle");

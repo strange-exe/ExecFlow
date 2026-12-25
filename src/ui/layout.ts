@@ -206,8 +206,8 @@ export interface Layout {
   hideKeyboard: HTMLButtonElement;
   /** Phones: how many lines the output has (the Output tab's tooltip). */
   setDockLines(lines: number): void;
-  /** Phones: the problems count on the Output tab, in its name as `words` ("1 error, 1 note"). */
-  setDockCount(total: number, errors: number, words: string): void;
+  /** Phones: the problems count on the Output tab, `name` its name with it ("Output 2 (1 error, 1 note)"). */
+  setDockCount(total: number, errors: number, name: string): void;
   dock(): Dock;
   /** Phones: Code or Flowchart ("peek": the run row under the board) or Output ("all"). */
   setDock(dock: Dock): void;
@@ -298,16 +298,19 @@ export function createLayout(root: HTMLElement): Layout {
   const settingsButton = h("button", { type: "button", class: "icon-btn rail-btn", id: "settings-button", "aria-label": "Settings", title: "Settings" }, icon("gear"), h("span", { class: "rail-label" }, "Settings"));
   // The command palette's visible way in (Ctrl+P, F1 and Ctrl+Shift+P are its keys): a field-like
   // button in the middle of the top bar, its words and its key on it; below 900 px it is the
-  // magnifier alone (44 px). Named by its words (WCAG 2.5.3); the keycap is shown, not read
-  // (aria-keyshortcuts says it).
+  // magnifier alone (44 px). Named by what it shows, its words then its keycap (WCAG 2.5.3, as the
+  // palette's commands are: "Save now, Ctrl S"). The spaces between the flex items draw nothing;
+  // they keep the shown words apart for the name check (axe reads "commandCtrl" without them).
   const paletteButton = h(
     "button",
     {
-      type: "button", class: "palette-btn", id: "palette-button", "aria-label": "Search or run a command", "aria-haspopup": "dialog",
+      type: "button", class: "palette-btn", id: "palette-button", "aria-label": `Search or run a command, ${mod} P`, "aria-haspopup": "dialog",
       "aria-keyshortcuts": `${m}+P ${m}+Shift+P F1`, title: `Search or run a command (${mod}+P)`,
     },
     icon("magnifying-glass"),
+    " ",
     h("span", { class: "palette-btn-label" }, "Search or run a command"),
+    " ",
     h("kbd", { class: "keycap palette-key", "aria-hidden": "true" }, `${mod} P`),
   );
   // Two ends with the field between them; place() moves what each end holds at 900 px.
@@ -434,9 +437,9 @@ export function createLayout(root: HTMLElement): Layout {
 
   // Phones (Workbench stage 4, the mock's phone frame): the dock at the foot, one tab list of Code,
   // Flowchart and Output. Output (#dock-toggle, the old "All output") opens the whole console in the
-  // board's place; it carries the problems count (shown, not read: its name says it). Words only,
-  // as in the mock.
-  const viewTab = (id: string, controls: string, label: string, selected: boolean, ...more: HTMLElement[]) =>
+  // board's place; it carries the problems count, its name "Output 2 (1 error, 1 note)" (the count
+  // shown is in the name: WCAG 2.5.3). Words only, as in the mock.
+  const viewTab = (id: string, controls: string, label: string, selected: boolean, ...more: (HTMLElement | string)[]) =>
     h(
       "button",
       { type: "button", role: "tab", class: "view-tab", id, "aria-controls": controls, "aria-selected": String(selected), ...(selected ? {} : { tabindex: "-1" }) },
@@ -446,14 +449,17 @@ export function createLayout(root: HTMLElement): Layout {
   const viewCode = viewTab("view-code", "editor-area", "Code", true);
   const viewFlowchart = viewTab("view-flowchart", "chart-board", "Flowchart", false);
   const dockCount = h("span", { class: "dock-count", "aria-hidden": "true", "data-tone": "none" }, "0");
-  const dockToggle = viewTab("dock-toggle", "panel", "Output", false, dockCount);
+  // The space between the flex items draws nothing; it keeps "Output 1" two words for the name check.
+  const dockToggle = viewTab("dock-toggle", "panel", "Output", false, " ", dockCount);
   const viewSwitch = h("div", { class: "view-switch", role: "tablist", "aria-label": "View" }, viewCode, viewFlowchart, dockToggle);
   const viewBar = h("nav", { class: "view-bar", "aria-label": "Views" }, viewSwitch);
 
   // ---------------------------------------------------------------- the console card
   const count = h("span", { class: "count", "data-count": "0" });
   const ptabOutput = h("button", { type: "button", role: "tab", id: "ptab-output", "aria-controls": "panel-output", "aria-selected": "true" }, "Output");
-  const ptabProblems = h("button", { type: "button", role: "tab", id: "ptab-problems", "aria-controls": "panel-problems", "aria-selected": "false", tabindex: "-1" }, "Problems", count);
+  // Named "Problems 2 (1 error, 1 note)" while there are some (workbench.ts, problems.ts countedName).
+  // The space draws nothing in the flex row; it keeps "Problems 2" two words for the name check.
+  const ptabProblems = h("button", { type: "button", role: "tab", id: "ptab-problems", "aria-controls": "panel-problems", "aria-selected": "false", tabindex: "-1" }, "Problems", " ", count);
   const ptabFlowchart = h("button", { type: "button", role: "tab", id: "ptab-flowchart", "aria-controls": "panel-flowchart", "aria-selected": "false", tabindex: "-1" }, "Flowchart");
   const ptabChecks = h("button", { type: "button", role: "tab", id: "ptab-checks", "aria-controls": "panel-checks", "aria-selected": "false", tabindex: "-1" }, "Checks");
   const ptabConsole = h("button", { type: "button", role: "tab", id: "ptab-console", "aria-controls": "panel-console", "aria-selected": "false", tabindex: "-1" }, "Console");
@@ -1049,10 +1055,11 @@ export function createLayout(root: HTMLElement): Layout {
     dockToggle.title = lines ? `Output, ${lines} ${lines === 1 ? "line" : "lines"}` : "Output";
   }
   setDockLines(0);
-  function setDockCount(total: number, errors: number, words: string) {
+  /** `name`: the tab's name with the count in it (problems.ts countedName), used while there is one. */
+  function setDockCount(total: number, errors: number, name: string) {
     dockCount.textContent = String(total);
     dockCount.dataset.tone = errors ? "error" : total ? "warning" : "none";
-    if (total && words) dockToggle.setAttribute("aria-label", `Output, ${words}`);
+    if (total && name) dockToggle.setAttribute("aria-label", name);
     else dockToggle.removeAttribute("aria-label");
   }
   // Output chosen again keeps the console's own tab (Output or Problems).

@@ -181,7 +181,10 @@ test.describe("desktop", () => {
     // The words are the chosen look's (src/core/file-badge.ts BADGE_LOOK).
     const badge = (path: string) => treeItem(page, path).locator(":scope > .tree-row .file-badge");
     for (const path of ["main.c", "util.cpp", "calc.py", "list.h", "notes.txt"]) {
-      await expect(badge(path)).toHaveText(badgeWord(path));
+      // Drawn from data-word, not held as text (file-badge.ts): the row's text is its name alone.
+      await expect(badge(path)).toHaveAttribute("data-word", badgeWord(path));
+      await expect(badge(path)).toHaveText("");
+      expect(await badge(path).evaluate((el) => getComputedStyle(el, "::after").content)).toContain(badgeWord(path));
       await expect(badge(path)).toHaveAttribute("data-look", BADGE_LOOK);
     }
     // The badge is decoration beside a name that already says the extension.

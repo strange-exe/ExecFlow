@@ -940,7 +940,8 @@ test.describe("the hero stage", () => {
     await expect(stage).toHaveAttribute("data-phase", /^(ready|run|done)$/, { timeout: 20_000 });
     const node = page.locator('#lg-graph .nd[data-node="test"]');
     await expect(node).toHaveAttribute("role", "button");
-    await expect(node).toHaveAccessibleName(/^Decision n % 2 == 0, line 3\./);
+    // Its label, then how often it ran (the count its badge shows: WCAG 2.5.3), then its line.
+    await expect(node).toHaveAccessibleName(/^Decision n % 2 == 0, (not run yet|\d+ runs?), line 3\./);
     // Pressed where a person aims, on the box's own shape: the group's box is no target (Firefox
     // counts its empty count badge's text into it, so its centre can fall outside the diamond).
     const box = (await node.locator(".shape").boundingBox())!;

@@ -179,7 +179,7 @@ test("Output carries the problems count; after a failed run the code stays with 
   await expect(page.locator("#run-button")).toBeInViewport();
   await expect(output.locator(".dock-count")).toHaveText("1");
   await expect(output.locator(".dock-count")).toHaveAttribute("data-tone", "error");
-  await expect(output).toHaveAccessibleName(/^Output, 1 error/);
+  await expect(output).toHaveAccessibleName("Output 1 (1 error)");
   // Run steps back to an outline in the text colour after a failure, on an opaque ground (it
   // floats over the code): not the action fill (the pointer leaves it first, or the click's
   // pointer still hovers it and draws the hover tint on Linux WebKit).

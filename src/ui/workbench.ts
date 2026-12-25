@@ -27,7 +27,7 @@ import { closeMenus, menuButton, openMenu, type MenuItem } from "./menu";
 import { createAnnouncer, createNotice } from "./notice";
 import type { PaletteApi } from "./palette-model";
 import { FAILED, OutputView, statusWord, type LiftedError } from "./output";
-import { countProblems, describeCounts, ProblemsView, type RenderHelp } from "./problems";
+import { countedName, countProblems, ProblemsView, type RenderHelp } from "./problems";
 import { Runtimes, runtimeOf, type RuntimeKind } from "./run";
 import { dropStash, readStash, textHash, writeStash } from "./recover";
 import { callSiteMarks, diagnosticLine } from "./run-diagnostics";
@@ -1144,9 +1144,9 @@ export async function startWorkbench(root: HTMLElement): Promise<void> {
         count.textContent = counts.total ? String(counts.total) : "";
         count.dataset.count = String(counts.total);
         count.dataset.errors = String(counts.errors);
-        tab.setAttribute("aria-label", counts.total ? `Problems, ${describeCounts(counts)}` : "Problems");
+        tab.setAttribute("aria-label", countedName("Problems", counts));
         // Phones: the dock's Output tab carries the count too (the mock's "Output 1").
-        L.setDockCount(counts.total, counts.errors, counts.total ? describeCounts(counts) : "");
+        L.setDockCount(counts.total, counts.errors, countedName("Output", counts));
       }
       renderProblemsCount(list, counts);
       // The collapsed panel opens for the first problem of the session (as it does for every run).

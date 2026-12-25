@@ -45,7 +45,7 @@ export async function selectAll(page: Page) {
 export const dialogOf = (page: Page) => page.locator("dialog#snippet-dialog");
 
 /** More file actions, then the Capture snippet item (its label names the file and the lines). */
-export async function openFromFileMenu(page: Page, label: RegExp = /^Capture snippet of main\.py, lines 2 to 3\.\.\./) {
+export async function openFromFileMenu(page: Page, label: RegExp = /^Capture snippet, lines 2 to 3 of main\.py\.\.\./) {
   await showFiles(page);
   await page.locator("#file-actions").click();
   await page.getByRole("menuitem", { name: label }).click();

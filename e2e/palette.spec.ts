@@ -49,8 +49,9 @@ async function setUp(page: Page) {
 test("F1, Ctrl+Shift+P, Ctrl+P and Search open it as an APG combobox, and Escape gives the focus back", async ({ page }) => {
   await setUp(page);
   const search = page.locator("#palette-button");
-  // 0.7.0 shell: the top bar's command field, named by the words it shows (WCAG 2.5.3).
-  await expect(search).toHaveAccessibleName("Search or run a command");
+  // 0.7.0 shell: the top bar's command field, named by the words it shows, its keycap included
+  // (WCAG 2.5.3), as the palette's commands are.
+  await expect(search).toHaveAccessibleName(/^Search or run a command, \S+ P$/);
   await expect(search).toContainText("Search or run a command");
   await expect(search).toHaveAttribute("aria-keyshortcuts", "Control+P Control+Shift+P F1");
 
