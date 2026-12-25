@@ -560,10 +560,12 @@ export class CppRunner {
     // A run with steps: the trace host in the program's worker writes into this buffer, which the
     // page still has after it terminates the worker (Stop, the time limit, the output limit).
     // Without cross-origin isolation the worker sends its own buffer back with "done".
-    const stepsBuffer = steps ? createStepsBuffer() : null;
+    // Each launch gets new buffers (see launch): a worker replaced before it said "started" may
+    // already be tracing, and keeps writing until terminate() takes effect.
+    let stepsBuffer: SharedArrayBuffer | null = null;
     let returnedSteps: ArrayBuffer | null = null;
     // A run with values: the variables' records, the same way.
-    const valuesBuffer = steps?.values ? createValuesBuffer() : null;
+    let valuesBuffer: SharedArrayBuffer | null = null;
     let returnedValues: ArrayBuffer | null = null;
     const readTrace = () => {
       const buffer = stepsBuffer ?? returnedSteps;
@@ -654,16 +656,20 @@ export class CppRunner {
         if (data.exitCode === 0) return finish("ok", 0, data.ms, undefined, written);
         finish("error", data.exitCode, data.ms, `The program exited with code ${data.exitCode}.`, written);
       };
-      const msg: ToProgram = {
-        type: "run", wasm, stdin: req.stdin, outputCap: req.limits.outputCap * 4, input, tail,
-        // argv[0] is the program's name (main.c runs as "main"), then the Arguments field's words.
-        args: [splitExtension(nameOf(plan.entry)).stem, ...(req.args ?? [])], files: folderFiles,
-        ...(steps ? {
-          steps: {
-            buffer: stepsBuffer, codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines,
-            ...(steps.values ? { values: { buffer: valuesBuffer, map: steps.values } } : {}),
-          },
-        } : {}),
+      const message = (): ToProgram => {
+        stepsBuffer = steps ? createStepsBuffer() : null;
+        valuesBuffer = steps?.values ? createValuesBuffer() : null;
+        return {
+          type: "run", wasm, stdin: req.stdin, outputCap: req.limits.outputCap * 4, input, tail,
+          // argv[0] is the program's name (main.c runs as "main"), then the Arguments field's words.
+          args: [splitExtension(nameOf(plan.entry)).stem, ...(req.args ?? [])], files: folderFiles,
+          ...(steps ? {
+            steps: {
+              buffer: stepsBuffer, codes: steps.codes.length, untraced: steps.codes.flatMap((c, i) => (c.untraced ? [i] : [])), lines: steps.lines,
+              ...(steps.values ? { values: { buffer: valuesBuffer, map: steps.values } } : {}),
+            },
+          } : {}),
+        };
       };
       // The program is copied, not transferred, so it can be handed to a replacement worker
       // if the first one fails to start (see START_ATTEMPTS).
@@ -688,7 +694,7 @@ export class CppRunner {
         };
         clearTimeout(startTimer);
         startTimer = setTimeout(() => failedStart("its worker didn't load"), PROGRAM_START_MS);
-        worker.postMessage(msg);
+        worker.postMessage(message());
       };
       this.active = { stop, provideInput };
       launch(firstWorker, 1);

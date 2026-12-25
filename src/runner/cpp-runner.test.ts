@@ -676,6 +676,47 @@ describe("Run with steps (C/C++, the owner's option 1: only on request)", () => 
     expect(phases).toEqual(["running"]);
   });
 
+  it("a replacement program worker gets fresh step and value buffers: the stuck one's late writes never reach the trace", async () => {
+    vi.stubGlobal("crossOriginIsolated", true);
+    const { runner, compiler, programs } = await ready();
+    vi.useFakeTimers();
+    const done = runner.run({ ...REQ_STEPS, steps: true, values: true }, hooks().h);
+    await vi.advanceTimersByTimeAsync(0);
+    const [plain] = builds(compiler());
+    compiler().reply(ok(plain.id, PLAIN_WASM));
+    await vi.advanceTimersByTimeAsync(0);
+    const [, traced] = builds(compiler());
+    const values: StepsValues = { vars: [[{ name: "n", flags: 0 }], []], rows: [[], []] };
+    compiler().reply(ok(traced.id, STEPS_WASM, { steps: { codes: CODES, lines: 12, values } }));
+    await vi.advanceTimersByTimeAsync(0);
+    type Run = { steps: { buffer: SharedArrayBuffer; codes: number; untraced: number[]; lines: number; values?: { buffer: SharedArrayBuffer } } };
+    const stuck = [...programs].reverse().find((p) => p.last("run"))!; // never says "started"
+    const first = (stuck.last("run") as Run).steps;
+    // The first worker loaded and began tracing, but its "started" never arrived in time.
+    const stale = createStepsHost(first.buffer, first);
+    stale.enter(0);
+    stale.line(7);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stuck.terminated).toBe(true);
+    const next = running(programs);
+    expect(next).not.toBe(stuck);
+    const second = (next.last("run") as Run).steps;
+    expect(second.buffer).not.toBe(first.buffer);
+    expect(first.values?.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(second.values?.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(second.values!.buffer).not.toBe(first.values!.buffer);
+    const host = createStepsHost(second.buffer, second);
+    host.enter(0);
+    host.line(3);
+    stale.line(8); // the old worker, not yet gone, keeps writing into its own buffer
+    host.leave(-1);
+    next.reply({ type: "done", exitCode: 0, truncated: false, ms: 1, written: [] });
+    const r = await done;
+    vi.useRealTimers();
+    expect(r.status).toBe("ok");
+    expect(Array.from(r.trace!.events)).toEqual([0, 3, 0, -1]);
+  });
+
   it("without cross-origin isolation, the worker's own buffer comes back with \"done\"", async () => {
     vi.stubGlobal("crossOriginIsolated", false);
     const { runner, compiler, programs } = await ready();
