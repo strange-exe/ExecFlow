@@ -45,15 +45,15 @@
     "@axe-core/playwright": "4.14.1",
     "@phosphor-icons/core": "2.1.1",
     "@playwright/test": "1.66.1",
-    "@types/node": "24.19.1",
+    "@types/node": "24.19.5",
     "fake-indexeddb": "6.2.9",
     "jsqr": "1.4.0",
     "typescript": "7.1.2",
-    "vite": "8.4.4",
+    "vite": "8.4.5",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2",
     "workbox-window": "7.4.1",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "undici": "7.30.1"
