@@ -1,7 +1,7 @@
 // Versions (0.7.0 versions unit): Settings shows "ExecFlow <version>" and a What's new link to the
 // About page's changelog; after an update the app says so once, quietly; never on a first visit.
 // The version is package.json's, injected by the build (no request for it).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { readFileSync } from "node:fs";
 import { expect, openApp, openIn, test, waitReady } from "./helpers";
 

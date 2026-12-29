@@ -3,7 +3,7 @@
 // dialog, the first-connect choice, the conflict-copies list and every sync state of the top bar:
 // no horizontal scroll, axe WCAG 2.2 AA with no violations, screenshots for review (and gray and
 // blur shots of the Connect dialog, reading order 3).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, hierarchyShots, importFiles, setCode, test, waitReady } from "./helpers";
 import { answer, fillConnect, githubNoise, openConnect, routeGitHub, saveKey, syncCount, syncNoise, syncStatus, waitSync } from "./sync-fake";

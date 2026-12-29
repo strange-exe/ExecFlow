@@ -4,7 +4,7 @@
 // tab; Ctrl+P never reaching the browser's Print. Every wait is on a state (the dialog's data-state,
 // aria attributes, the active file, a focused element), never on wording or time.
 import type { Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { expect, expectActive, importFiles, openApp, openFromTree, setCode, showFiles, test, waitReady } from "./helpers";
 import { contrast, decodePng } from "./pixels";
 

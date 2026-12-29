@@ -6,7 +6,7 @@
 // breadcrumb, Search, the sync status and Layout, Shortcuts, Settings and About as words. It
 // replaced Flow Board S2's Files popover and run-strip count (redesign 7). Under 1100 px nothing
 // changes. Every keyboard path is driven with the keyboard.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, run, test } from "./helpers";
 

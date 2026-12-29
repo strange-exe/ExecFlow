@@ -3,7 +3,7 @@
 // "Open the editor", over the editor window (code beside its flowchart, markup, no script); the
 // changelog lists every release; light and dark, 320 px, keyboard and axe; and the editor's first
 // visit loads nothing of it.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { TestInfo } from "@playwright/test";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

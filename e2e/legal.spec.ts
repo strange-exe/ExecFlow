@@ -6,7 +6,7 @@
 // from 1024 px, a Privacy / Terms switch and an "On this page" disclosure below it, copy-link buttons
 // that announce in a status toast, and every old #id kept. src/legal/page.ts marks html[data-legal]
 // "ready" once it has wired the page; without script the lists are still there (static HTML).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

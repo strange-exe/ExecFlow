@@ -1,7 +1,7 @@
 // The Python console (Developer profile): the console's Console tab (src/ui/console-view.ts) and the
 // palette's "Open the Python console". Its interpreter is its own worker, under the same lockdown
 // and limits as a run; Run and the editor's checks never see its names. A Learner sees nothing of it.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, importFiles, isNarrow, openApp, openFromTree, reloadApp, run, showPanel, test, tolerating, treeItem } from "./helpers";
 

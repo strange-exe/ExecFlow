@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test as base, type BrowserContext, type Page, type Request, type Route } from "@playwright/test";
+import AxeBuilderBase from "@axe-core/playwright";
 
 /**
  * The text of the home page's own JSON-LD block (index.html): the one inline script the security
@@ -365,11 +366,30 @@ export const settled = async (page: Page) => {
     Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        // Time-driven ones only: a scroll-driven animation (the About page's view() reveal) finishes
+        // only when scrolled, so waiting on it never ends (Firefox 1.66.1 runs it, 2026-12-29).
+        .filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity)
         .map((a) => a.finished.catch(() => undefined)), // a cancelled one rejects
     ).then(() => undefined),
   );
 };
+
+/**
+ * axe, after settled(): every spec scans through this, so no scan reads a fade's part-transparent text
+ * (Linux WebKit on CI, 2026-12-29: the phone's view-in fade failed color-contrast in a different spec
+ * each run, design.spec then flowchart-look; 1 run in 36 in WSL). Specs had added settled() by hand.
+ */
+export class AxeBuilder extends AxeBuilderBase {
+  private readonly scanned: Page;
+  constructor(options: ConstructorParameters<typeof AxeBuilderBase>[0]) {
+    super(options);
+    this.scanned = options.page;
+  }
+  override async analyze(): ReturnType<AxeBuilderBase["analyze"]> {
+    await settled(this.scanned);
+    return super.analyze();
+  }
+}
 
 export async function openApp(page: Page, path = "/") {
   const open = new Map<Request, number>();

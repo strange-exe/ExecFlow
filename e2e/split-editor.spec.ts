@@ -3,7 +3,7 @@
 // their own state, and "the open file" (Run, the tabs) being the focused pane's. A Learner gets
 // nothing new: no button, no command, no chunk. Phones never split; a code area too narrow for two
 // panes says why, and a split that loses its room closes by itself, keeping every edit.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, reloadApp, run, settled, test } from "./helpers";
 

@@ -3,7 +3,7 @@
 // `<file>.cases.json`, runs them all with Run checks, and reads a line-by-line comparison of each
 // failure. The cases travel with the file (rename, delete, reload) and are never trusted: a damaged
 // file is reported in words and nothing in it runs, and every text stays text.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { BrowserContext, Page } from "@playwright/test";
 import { COMPARE_RULE } from "../src/core/check-compare";
 import { expect, importFiles, installCpp, isNarrow, openApp, openFromTree, reloadApp, run, setCode, showFiles, showPanel, test, tolerating, treeItem } from "./helpers";

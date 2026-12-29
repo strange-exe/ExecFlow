@@ -384,6 +384,7 @@ for (const vp of [{ name: "1440", width: 1440, height: 900 }, { name: "390", wid
         const before = scaled(await page.screenshot({ path: join(dir, "0-before.png") }), vp.width);
         await page.mouse.move(2, 2);
         const taken: Record<string, ReturnType<typeof scaled>> = {};
+        const clips: Record<string, string> = {};
         let press = { x: 0, y: 0 };
         for (const [label, progress] of [["1-quarter", 0.25], ["2-half", 0.5], ["3-three-quarters", 0.75]] as const) {
           // Back to the first theme, then sweep to the second and hold at `progress`.
@@ -399,6 +400,7 @@ for (const vp of [{ name: "1440", width: 1440, height: 900 }, { name: "390", wid
             throw new Error(`${label}: the sweep never held at ${progress}; log ${JSON.stringify(await log(page))}; ${e.message}`);
           });
           press = (await log(page)).press!;
+          clips[label] = await page.evaluate(() => getComputedStyle(document.documentElement, "::view-transition-new(root)").clipPath);
           const png = await page.screenshot({ path: join(dir, `${label}.png`) });
           taken[label] = scaled(png, vp.width);
           // Release: finish the held animations and let the sweep end.
@@ -416,6 +418,23 @@ for (const vp of [{ name: "1440", width: 1440, height: 900 }, { name: "390", wid
         const y = Math.round(press.y);
         const farX = x < vp.width / 2 ? vp.width - 3 : 3;
         const farY = y < vp.height / 2 ? vp.height - 3 : 3;
+        // The held circle, from its computed style (every engine): round the press, holding the press but
+        // not the far corner at half way, and growing.
+        const circle = (label: string) => {
+          const m = /^circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)$/.exec(clips[label] ?? "");
+          expect(m, `${label}: the new picture is clipped to a circle, not ${clips[label]}`).not.toBeNull();
+          return { r: parseFloat(m![1]), x: parseFloat(m![2]), y: parseFloat(m![3]) };
+        };
+        const [quarter, mid, three] = [circle("1-quarter"), circle("2-half"), circle("3-three-quarters")];
+        expect(near(mid.x, press.x) && near(mid.y, press.y), `centred on the press ${JSON.stringify(press)}, not ${mid.x},${mid.y}`).toBe(true);
+        expect(mid.r, "the press is inside the circle at half way").toBeGreaterThan(8);
+        expect(Math.hypot(farX - mid.x, farY - mid.y), "the far corner is outside it").toBeGreaterThan(mid.r);
+        expect(quarter.r < mid.r && mid.r < three.r, `the circle grows: ${quarter.r}, ${mid.r}, ${three.r}`).toBe(true);
+        // Playwright's Firefox screenshots draw the live page, not the view transition's pictures (a probe
+        // in Firefox 1.66.1, 2026-12-29: a new picture held at opacity 0, and one clipped to a 100 px
+        // circle whose computed clip-path said so, both came out as the whole new page). The pixels below
+        // are checked where a screenshot shows the sweep.
+        if (info.project.name === "firefox") return;
         const half = taken["2-half"];
         // Two themes can share a colour at one pixel (a hovered label's ground): sample, near the press and near
         // the far corner, the pixel where the old and the new theme differ most.

@@ -3,7 +3,7 @@
 // the code board as one choice each: the output below or beside the code, with or without the
 // flowchart, and Focus code. A choice is remembered (Focus code is a mode, as before). Where there is no
 // room for the output beside the code, that choice stays in the list, says why, and explains on a click.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, test } from "./helpers";
 

@@ -4,7 +4,7 @@
 // colour, the failed line, Run) and its variants as native radios, all one group (name=theme, value
 // = the theme id stored as before). A search field and a Light/Dark/All filter narrow the tiles; the
 // first row is curated ("Start here"), the rest follow A to Z.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page } from "@playwright/test";
 import { expect, openApp, openThemePicker, test, waitReady } from "./helpers";
 

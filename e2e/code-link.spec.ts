@@ -4,7 +4,7 @@
 // under a free name and opens it; nothing runs until Run is pressed. A damaged or hostile link says so
 // and adds nothing. Links are made here with the app's own encoder (Node has the same compression
 // streams), and one is made by the Share dialog and opened in a second, separate browser profile.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { deflateRawSync } from "node:zlib";
 import { makeCodeLink } from "../src/core/code-link";

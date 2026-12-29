@@ -6,7 +6,7 @@
 // recorder, the layout is checked with print media emulated, and in Chromium page.pdf() prints it
 // for real (e2e/pdf-text.ts reads the pages back). Production build; the fixture fails on any
 // console error, page error or failed request. Waits use state attributes.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, openInputBox, reloadApp, run, setCode, showFiles, test } from "./helpers";

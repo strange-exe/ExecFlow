@@ -14,7 +14,7 @@
 // all 18 examples' counts are checked against their Python twins in src/runner/cpp-steps-twins.test.ts.
 // Every wait is on a state attribute (#run-steps data-state / data-step, #app data-runs).
 import { readFileSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, installCpp, openApp, openFromTree, openInputBox, run, showChart, test, tolerating } from "./helpers";
 

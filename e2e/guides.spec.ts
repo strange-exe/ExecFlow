@@ -4,7 +4,7 @@
 // charts drawn in the page's own colours, the product named ExecFlow everywhere, and every "Open in
 // ExecFlow" link opening the editor's preview of exactly that code, with nothing run. With the real service worker, a guide page is never
 // answered with the editor.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { loadGuideData } from "../src/pages/load";
 import { GUIDE_ROUTES, SITE } from "../src/pages/routes";

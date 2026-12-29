@@ -3,7 +3,7 @@
 // active, no horizontal scroll and nothing wider than the dialog, axe WCAG 2.2 AA has no violations,
 // and a screenshot is kept for review (plus gray and blur shots of the two key views). The keyboard
 // path is walked separately. GitHub is the fake (e2e/sync-fake.ts).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, hierarchyShots, importFiles, openApp, setCode, openFromTree, showFiles, test, treeItem } from "./helpers";
 import { connectGitHub, routeGitHub, syncCount, syncNoise, waitSync, type GitHubRoute } from "./sync-fake";

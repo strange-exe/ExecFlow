@@ -2,7 +2,7 @@
 // error) and the Capture snippet dialog with its "Made with ExecFlow" toggle, at 1440 x 900 and
 // 390 x 844, light and dark. Axe, no sideways scroll, targets, a visible focus ring on every Tab
 // stop, and shots (with gray and blur ones for the reading order) in e2e/shots/print/.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, hierarchyShots, importFiles, isNarrow, openFromTree, openIn, showFiles, test, waitReady } from "./helpers";
 import { dialogOf, FIXTURE, previewReady, selectFixtureLines } from "./snippet-helpers";

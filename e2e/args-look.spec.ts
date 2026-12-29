@@ -4,7 +4,7 @@
 // Input text from 900 px, under it below), target sizes, a visible focus ring on the keyboard path,
 // and screenshots with gray and blur copies for the reading order (DESIGN-REFERENCE 1A). The shots
 // go to each test's output folder.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, hierarchyShots, importFiles, isNarrow, openFromTree, openIn, run, showPanel, test, waitReady } from "./helpers";
 

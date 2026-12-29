@@ -6,7 +6,7 @@
 // state (the dialog's data-state and data-copy, focus), never on wording; the real GitHub page is
 // never opened (every request to github.com is refused and counted, and the link is only inspected).
 import { readFileSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, reloadApp, test, waitReady } from "./helpers";
 
@@ -40,6 +40,20 @@ async function guardGitHub(context: BrowserContext) {
   await context.route(/^https?:\/\/([^/]*\.)?github\.com\//, (route) => {
     hits.push(route.request().url());
     return route.abort();
+  });
+  return hits;
+}
+
+/**
+ * Records requests to github.com without routing them. Offline nothing can reach GitHub anyway, and in
+ * Playwright's Firefox any context route stops the service worker answering the page's own reload
+ * (2026-12-29, WSL: the offline reload failed with NS_ERROR_OFFLINE with guardGitHub's route, and passed
+ * 2 of 2 without it; Playwright documents service workers for Chromium only, playwright.dev/docs/service-workers).
+ */
+function watchGitHub(context: BrowserContext) {
+  const hits: string[] = [];
+  context.on("request", (r) => {
+    if (/^https?:\/\/([^/]*\.)?github\.com\//.test(r.url())) hits.push(r.url());
   });
   return hits;
 }
@@ -409,7 +423,7 @@ test.describe("offline", () => {
   test.use({ serviceWorkers: "allow" });
   test.setTimeout(240_000);
   test("opens and copies with no connection", async ({ page, context }) => {
-    await guardGitHub(context);
+    const hits = watchGitHub(context);
     await recordClipboard(page);
     await openApp(page);
     await page.evaluate(() => document.dispatchEvent(new CustomEvent("codeeditor:offline-wanted")));
@@ -428,5 +442,6 @@ test.describe("offline", () => {
     expect(await copied(page)).toEqual([await details(page).inputValue()]);
     await expect(issuesLink(page)).toHaveAttribute("href", ISSUES);
     await context.setOffline(false);
+    expect(hits, "requests to github.com").toEqual([]);
   });
 });

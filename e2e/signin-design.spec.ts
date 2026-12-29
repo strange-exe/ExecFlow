@@ -3,7 +3,7 @@
 // once, then for each size and scheme: the scheme is proven active, no horizontal scroll, axe WCAG
 // 2.2 AA has no violations, and a screenshot is kept for review (plus gray and blur shots of the
 // two key views). Relay, GitHub and api.github.com are page.route fakes (e2e/sync-fake.ts).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, hierarchyShots, importFiles, openApp, reloadApp, test, tolerating } from "./helpers";
 import { goToGitHub, openConnect, routeGitHub, routeSignIn, signInAndPick, syncCount, syncStatus, waitSync, type SignInOptions } from "./sync-fake";

@@ -6,7 +6,7 @@
 // the stepper has the focus (the code keeps its own arrows). An edit drops the steps; C and C++ get
 // one quiet sentence and "Run with steps" (e2e/run-steps-c.spec.ts). Variable values are the program's text: shown only as text.
 // Every wait is on a state attribute (#run-steps data-state / data-step), never on wording.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, run, setCode, showChart, test } from "./helpers";
 

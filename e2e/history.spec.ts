@@ -1,7 +1,7 @@
 // History (Developer profile, stage 1: read-only) against the fake api.github.com (e2e/sync-fake.ts
 // serves src/sync/test-helpers.ts's fake, now with List commits and Get a commit). Waits are on
 // data-state, data-view and data-count, never on wording. No real account, token or network.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, reloadApp, setCode, test, tolerating } from "./helpers";
 import { connectGitHub, routeGitHub, saveKey, syncCount, waitSync } from "./sync-fake";

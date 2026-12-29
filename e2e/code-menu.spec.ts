@@ -4,7 +4,7 @@
 // everywhere else, and with Shift held, the browser's menu stays. Waits use #app's data-code-menus
 // and data-code-menu-results, never wording. A test-only init script records each contextmenu
 // (read a task later, after every listener ran) and each copy event.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { audit } from "./audit";
 import { expect, openApp, openFromTree, openIn, test } from "./helpers";

@@ -5,7 +5,7 @@
 // emulated, and in Chromium page.pdf() prints it for real: page breaks, the footer on every page
 // and the code text are read back from the PDF (e2e/pdf-text.ts). Production build; the fixture
 // fails on any console error, page error or failed request. Waits use state attributes.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { PRINT_INK } from "../src/theme/print-ink";

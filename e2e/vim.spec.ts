@@ -2,7 +2,7 @@
 // in a chunk of its own, fetched only once the keys are on (src/ui/vim-keys.ts). They reach every open
 // file, show their mode in the status bar (announced politely, once it settles), and leave the
 // app's keys and the way out of the editor working (WCAG 2.1.2: Escape and then Tab from Normal mode).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, reloadApp, settled, test } from "./helpers";
 

@@ -3,7 +3,7 @@
 // status), and the exception button's description; in Problems it sits under the first row of each
 // kind, as that row's description. Its table is a lazy chunk that a first visit never loads, and if
 // it can't load the errors show as before. Every piece of it is text, never markup.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import {
   afterFetch, expect, hierarchyShots, importFiles, openApp, openFromTree, openIn, responseBodies, run, setCode, showPanel, showView, test,

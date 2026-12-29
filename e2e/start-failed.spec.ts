@@ -2,7 +2,7 @@
 // arrive (a dropped connection, or a tab opened while a new version is published), the page shows
 // "ExecFlow couldn't start" with Reload, instead of loading forever. Reload, once the file arrives,
 // starts the app. public/theme-boot.js draws it (the app's own code may never have run).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, tolerating } from "./helpers";

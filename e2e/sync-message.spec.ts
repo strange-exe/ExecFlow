@@ -2,7 +2,7 @@
 // manual sync, the automatic message everywhere else. The fake GitHub keeps every commit's message,
 // so each test asserts on the message itself. Waits are on data-syncs and data-sync-state (one more
 // finished sync), on the dialog's presence and on focus, never on time.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, hierarchyShots, importFiles, openApp, openFromTree, setCode, test, waitReady } from "./helpers";
 import { answer, connectGitHub, githubNoise, routeGitHub, saveKey, syncCount, syncNoise, syncStatus, waitSync, type GitHubRoute } from "./sync-fake";

@@ -4,7 +4,7 @@
 // every export. PNGs are decoded here and read at the footer's computed spots; SVGs are parsed back
 // in the page and walked for anything active or external. Sample files and shots go to FC_EXPORT
 // when set (the review folder), else to each test's output folder.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Download, Page, TestInfo } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

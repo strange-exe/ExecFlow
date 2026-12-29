@@ -2,7 +2,7 @@
 // 390 x 844, light and dark. Each state is scanned with axe, has no horizontal scroll, keeps every
 // checkbox row a 24 px target, shows a focus ring on the keyboard path, and is captured with gray
 // and blur copies for the reading order (DESIGN-REFERENCE 1A). Shots go to each test's output folder.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { MOVE_TO } from "../playwright.config";
 import { expect, hierarchyShots, importFiles, openIn, test, waitReady } from "./helpers";

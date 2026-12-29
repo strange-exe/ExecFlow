@@ -4,7 +4,7 @@
 // of every state plus full screen, with gray and blur copies for the reading order (DESIGN-REFERENCE
 // 1A): 1. the chart, 2. the picker and zoom, 3. Full screen. Shots go to FC_SHOTS when set (the
 // review folder), else to each test's output folder.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page, TestInfo } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

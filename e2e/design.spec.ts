@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page } from "@playwright/test";
 import { afterFetch, expect, expectActive, hierarchyShots, importFiles, openApp, openFromTree, openThemePicker, reloadApp, responseBodies, run, showFiles, showPanel, showView, test, tolerating, unrouteAfterFetch, waitReady } from "./helpers";
 

@@ -5,7 +5,7 @@
 // problems (the run strip's count; the console has no tabs there), a console that stays its head
 // until the first run, and thin themed scrollbars on the boards. Under 1100 px nothing changes.
 // Every keyboard path is driven with the keyboard.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, importFiles, openApp, openFromTree, run, setCode, showPanel, test } from "./helpers";
 

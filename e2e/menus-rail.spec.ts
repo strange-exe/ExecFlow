@@ -5,7 +5,7 @@
 // unavailable item that stays focusable and says why; the top bar's words from 1280 px and the camera
 // on Capture; the tabs in a tray, a long name cut in its stem (the extension stays), unsaved as a dot
 // in the close button's place (no italics), and a "more" button when the tabs overflow.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page } from "@playwright/test";
 import { expect, openApp, openFromTree, openIn, showFiles, test, treeItem } from "./helpers";
 import { FIXTURE, box, openWith, selectFixtureLines } from "./snippet-helpers";

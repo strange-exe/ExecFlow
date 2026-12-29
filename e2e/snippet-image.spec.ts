@@ -4,7 +4,7 @@
 // request. Waits use state attributes (#app data-capture, data-captures; #snippet-dialog
 // data-preview, data-preview-options), never wording. The instrumentation of 9.2 (snippet-helpers.ts)
 // lives in init scripts only.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { rampColor, tileColorAt } from "../src/editor/brand-mark";
 import { contrast, deltaE, lift, over, UI_MIXES } from "../src/theme/contrast";
@@ -555,14 +555,20 @@ for (const key of ["Enter", "Space"] as const) {
       "snippet-background-medium", "snippet-frame-plain", "snippet-scale-2", "Download (.png)", ...((await canCopy(page)) ? ["Copy image"] : []),
     ];
     expect(cycle.slice(0, order.length)).toEqual(order);
-    // Past the last control the focus leaves for the browser's own UI. Chromium and WebKit bring it back to the
-    // first control (a second cycle); Playwright's Firefox keeps it in its toolbar, so the dialog's active element
-    // stays the last control. Either way nothing outside the dialog ever had focus (checked above).
-    const rest = cycle.slice(order.length);
-    const wrapped = rest.every((s, i) => s === order[i % order.length]);
-    const stayed = rest.every((s) => s === order.at(-1));
-    expect(wrapped || stayed, seen.join(" | ")).toBe(true);
-    test.info().annotations.push({ type: "10 Tab", description: `${test.info().project.name}: ${wrapped ? "second cycle" : "focus stayed in the browser's UI"}` });
+    // Past the last control the focus leaves for the browser's own UI, and where it comes back in is the
+    // browser's: Chromium and WebKit bring it to the first control (a second cycle); Playwright's Firefox
+    // kept it in its toolbar (the last control stays active) until 1.66.1, whose Firefox comes back at a
+    // control further down (Highlight lines, 2026-12-29). Each stretch between leaves must still follow the
+    // dialog's order from wherever it starts, and nothing outside the dialog ever had focus (checked above).
+    const rest = seen.slice(seen.indexOf(order.at(-1)!) + 1);
+    const stretches = rest.join("|").split(/\|?(?:body|snippet-dialog|dialog-body|options-column)\|?/).filter(Boolean).map((s) => s.split("|"));
+    const inOrder = (run: string[]) => {
+      const at = order.indexOf(run[0]);
+      return at >= 0 && run.every((s, i) => s === order[Math.min(at + i, order.length - 1)]);
+    };
+    expect(stretches.every(inOrder), seen.join(" | ")).toBe(true);
+    const wrapped = stretches.length > 0 && stretches[0][0] === order[0];
+    test.info().annotations.push({ type: "10 Tab", description: `${test.info().project.name}: ${wrapped ? "second cycle" : `came back at ${stretches[0]?.[0] ?? "nothing"}`}` });
 
     // Arrows in the Colours group change the choice and re-render.
     const renders = Number(await dialogOf(page).getAttribute("data-renders"));

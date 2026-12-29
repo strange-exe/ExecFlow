@@ -4,7 +4,7 @@
 // the 404 page with a 404 (also once the service worker controls the site), while GitHub's sign-in
 // return path still opens the editor. The CSP holds with the JSON-LD block (the console watch fails
 // any test with a CSP error).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { GUIDE_ROUTES } from "../src/pages/routes";
 import { expect, openApp, openIn, test, tolerating } from "./helpers";
 

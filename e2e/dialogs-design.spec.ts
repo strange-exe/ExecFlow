@@ -6,7 +6,7 @@
 // palette themes. C18: icons on the 12 to 20 px scale, the fold caret, the quiet Default tag, the
 // error help's code chip and the empty workspace's buttons. src/styles/consistency.test.ts and
 // focus-bar.test.ts check the same rules in the stylesheets.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page } from "@playwright/test";
 import { contrast as ratio, over } from "../src/theme/contrast";
 import { BUILT_IN, themePalette } from "../src/theme/themes";

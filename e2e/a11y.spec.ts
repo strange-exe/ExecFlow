@@ -5,7 +5,7 @@
 // so one run shows every problem; screenshots go to SHOTS_DIR/a11y, the measurements to the test's
 // own output folder. (Pointer target sizes are axe's target-size rule, run on every view here.)
 import { mkdirSync, writeFileSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page, TestInfo } from "@playwright/test";
 import { expect, importFiles, openFromTree, openInputBox, openThemePicker, reloadApp, settled, showFiles, showPanel, showView, test, waitReady } from "./helpers";
 import { openConnect, routeGitHub } from "./sync-fake";

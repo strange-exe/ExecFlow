@@ -3,7 +3,7 @@
 // (Tier 0 of the autocomplete research, 2026-10-18); library names, the "Suggestions while typing"
 // setting and the lazy library data (Tier 1, 2026-10-19); Enter accepting the top suggestion, and
 // its setting (the owner's request, 2026-10-28).
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { audit } from "./audit";
 import {

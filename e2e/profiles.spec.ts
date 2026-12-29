@@ -1,7 +1,7 @@
 // Profiles (2026-12-15): Learner, the default, is ExecFlow as it was; Developer also shows the
 // developer-only options. The choice heads Settings; a switch never resets what the person changed
 // (src/ui/settings.ts createSettingsStore), and settings saved by 0.37.0 read unchanged.
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Page } from "@playwright/test";
 import { expect, openApp, reloadApp, settled, test } from "./helpers";
 

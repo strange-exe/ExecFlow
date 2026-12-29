@@ -3,7 +3,7 @@
 // runs to exit code 0 with the input it asks for (Python in every engine; C and C++ with the pack,
 // which the tests serve). Waits are on states: the dialog's data-state, the active file, data-runs.
 import type { Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import { EXAMPLES } from "../src/ui/examples";
 import { expect, expectActive, installCpp, openApp, run, showFiles, test, treeItem } from "./helpers";
 

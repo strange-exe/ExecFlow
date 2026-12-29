@@ -8,7 +8,7 @@
 // at the top of Output. With the on-screen keyboard open the run row is a 56 px accessory bar.
 // (It replaces option A "Segment and dock" of 2026-11-03: the segment under the top bar, Run in a
 // dock strip, and a peek of the output's last lines with "All output, N lines".)
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "./helpers";
 import type { Locator, Page } from "@playwright/test";
 import { expect, importFiles, openFromTree, openIn, run, settled, test, waitReady } from "./helpers";
 
