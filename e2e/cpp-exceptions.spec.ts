@@ -89,10 +89,12 @@ test.describe("a browser without WebAssembly's exception instructions", () => {
     // Such a browser rejects any module that uses try_table (opcode 0x1f): wasm-features.ts asks with one.
     await page.addInitScript(() => {
       const validate = WebAssembly.validate.bind(WebAssembly);
-      WebAssembly.validate = (bytes: BufferSource) => {
-        const b = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : new Uint8Array((bytes as ArrayBufferView).buffer);
+      // Typed from validate itself: TypeScript 7.1 widened its bytes (shared buffers) and added options.
+      WebAssembly.validate = (...args: Parameters<typeof WebAssembly.validate>) => {
+        const [bytes] = args;
+        const b = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
         for (let i = 0; i + 1 < b.length; i++) if (b[i] === 0x1f && b[i + 1] === 0x40) return false;
-        return validate(bytes);
+        return validate(...args);
       };
     });
   });
