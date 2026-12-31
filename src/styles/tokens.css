@@ -738,8 +738,9 @@
   --glass-top: rgb(255 255 255 / 0.7);
   /* The phone drawer's blur over the code it covers (the panes and bars have none: lightbox.css). */
   --glass-blur-2: blur(26px) saturate(150%);
-  --lift-1: 0 1px 3px rgb(20 30 80 / 0.06), 0 24px 48px -20px rgb(20 30 80 / 0.16);
-  --lift-2: 0 1px 2px rgb(20 30 80 / 0.06), 0 10px 22px -10px rgb(20 30 80 / 0.14);
+  /* No drop shadow under the panes and bars: the gap of ground and the edge set them apart, and a
+     blurred shadow on every pane cost a software-drawn WebKit about 15% more per repaint (a theme
+     change), enough to push CI's WebKit job past its hour. */
   /* A tab or row lifted on the glass: the surface, half way. */
   --glass-lift: color-mix(in srgb, var(--surface) 60%, transparent);
   --pane-gap: 9px;
@@ -749,8 +750,6 @@
 :root[data-theme="dark"] {
   --glass-edge: color-mix(in srgb, var(--text) 14%, transparent);
   --glass-top: rgb(255 255 255 / 0.06);
-  --lift-1: 0 2px 6px rgb(0 0 0 / 0.35), 0 30px 60px -24px rgb(0 0 0 / 0.55);
-  --lift-2: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 26px -12px rgb(0 0 0 / 0.5);
 }
 /* Solid wherever glass can't be drawn or isn't wanted. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

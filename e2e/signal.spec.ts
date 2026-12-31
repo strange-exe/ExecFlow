@@ -310,10 +310,13 @@ for (const scheme of SCHEMES) {
     // The panes: the rail with the file list, the code with its console, and the chart.
     for (const sel of [".rail", "#sidebar", "#chart-board"]) isGlass(await glassOf(sel), sel);
     expect((await shapeOf("#chart-board")).radius).toBe("14px");
-    // Lifted off the ground: a soft drop shadow under each pane, not only inset lines.
-    for (const [sel, ps] of [["#chart-board", undefined], [".center", "::before"]] as const) {
+    // Set off the ground by the gap, the edge and the inset top light only: no blurred drop shadow, which
+    // made every repaint of a software-drawn WebKit about 15% slower (CI run 52980177674 ran out of time).
+    for (const [sel, ps] of [["#chart-board", undefined], [".center", "::before"], [".topbar", undefined]] as const) {
       const shadow = await page.locator(sel).evaluate((el, x) => getComputedStyle(el, x ?? null).boxShadow, ps);
-      expect(shadow.split(/,(?![^(]*\))/).some((part) => !/inset/.test(part)), `${sel}: a drop shadow`).toBe(true);
+      const parts = shadow.split(/,(?![^(]*\))/);
+      expect(parts.some((part) => /inset/.test(part)), `${sel}: the inset top light`).toBe(true);
+      expect(parts.filter((part) => !/inset/.test(part)), `${sel}: no drop shadow`).toEqual([]);
     }
     const [codeBox, chartBox] = [(await page.locator("#editor-area").boundingBox())!, (await page.locator("#chart-board").boundingBox())!];
     expect(Math.round(chartBox.x - (codeBox.x + codeBox.width)), "the 9 px board splitter: the gap between the panes").toBe(G);
