@@ -111,6 +111,8 @@
 .fc-node:focus { outline: none; }
 .fc-ring { fill: none; stroke: none; pointer-events: none; }
 .fc-node[data-current="true"] .fc-ring { stroke: var(--location); stroke-width: 2; stroke-dasharray: 5 3; }
+.fc-legend [data-caret] rect { fill: none; stroke: var(--location); stroke-width: 2; stroke-dasharray: 5 3; }
+.fc-legend li[hidden] { display: none; }
 .fc-node:focus-visible .fc-ring { stroke: var(--focus); stroke-width: 2.5; stroke-dasharray: none; }
 
 /* ------------------------------------------------------------------ the run trace (Flow Board's signature) */

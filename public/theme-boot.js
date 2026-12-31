@@ -40,6 +40,14 @@
   if (colors) for (var n = 0; n < COLORS.length; n++) {
     if (valid(COLORS[n], colors[COLORS[n]])) root.style.setProperty("--" + COLORS[n], colors[COLORS[n]]);
   }
+  // A palette theme's glass (src/theme/glass.ts, stored by applyTheme with its colours): two
+  // strengths from 0 to 1 and two #rrggbb lights; anything else is refused. The own palettes' glass
+  // is in tokens.css.
+  var glass = colors && saved.glass && typeof saved.glass === "object" ? saved.glass : null;
+  var GLASS = { "glass-a": /^(0(\.\d{1,2})?|1)$/, "glass-a2": /^(0(\.\d{1,2})?|1)$/, "light-a": /^#[0-9a-f]{6}$/i, "light-b": /^#[0-9a-f]{6}$/i };
+  if (glass) for (var g in GLASS) {
+    if (typeof glass[g] === "string" && GLASS[g].test(glass[g])) root.style.setProperty("--" + g, glass[g]);
+  }
   // The browser's toolbar colour follows the theme too (the <meta> tags come before this script).
   var own = OWN_SURFACE[palette === "palette" ? "electric-blue" : palette];
   var metas = document.querySelectorAll('meta[name="theme-color"]');

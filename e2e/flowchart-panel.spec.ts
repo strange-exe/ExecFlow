@@ -112,8 +112,9 @@ test("a size the student sets afterwards is theirs, until it is below the thresh
 
 // Workbench Pro's 56 px top bar and 8 px gutter left a 400 px (short) window 342 px of rows, too few
 // to grow at all (35 percent is already all the 220 px floor allows), so the two heights that reach
-// the floor between 35 and 55 percent are 450 and 560 now.
-for (const height of [450, 560]) {
+// the floor between 35 and 55 percent are 450 and 560 now. The Lightbox's 9 px margins and gaps
+// take 20 px more (a 450 px window: 341 px of rows, the floor already), so 470 and 560.
+for (const height of [470, 560]) {
   test(`a ${height} px window grows the panel only as far as leaves the editor its 220 px`, async ({ page }) => {
     await page.setViewportSize({ width: 1000, height });
     await start(page);
@@ -121,7 +122,7 @@ for (const height of [450, 560]) {
     await expect(splitter(page)).toHaveAttribute("aria-valuenow", "35");
     const rows = await page.evaluate(() => document.getElementById("editor-area")!.getBoundingClientRect().height + document.getElementById("panel")!.getBoundingClientRect().height);
     const editorBefore = (await page.locator("#editor-area").boundingBox())!.height;
-    // 450 px leaves about 376 px of rows, so the panel grows only to 41 percent; 560 px grows it
+    // 470 px leaves about 361 px of rows, so the panel grows only to 39 percent; 560 px grows it
     // further, still under 55.
     const want = Math.floor(((rows - 220) / rows) * 100);
     const expected = want > 35 ? Math.min(55, want) : 35;

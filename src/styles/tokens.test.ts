@@ -221,3 +221,26 @@ describe("components hold no raw colour (only tokens.css, about-tokens.css and p
     expect(rawColours(".g { color: var(--text); border: 1px solid var(--border); background: transparent; border-color: color-mix(in srgb, var(--on-action) 55%, transparent); }")).toEqual([]);
   });
 });
+
+describe("the editor's Lightbox (lightbox.css, 2026-12-31)", () => {
+  const lightbox = sheets.find((s) => s.file === "lightbox.css")!.text.replace(/\/\*[\s\S]*?\*\//g, "");
+  const tokenBody = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("sets Archivo for the editor's interface, self-hosted, and leaves tokens.css (the guides and legal pages) on TASA Orbiter", () => {
+    expect(lightbox).toMatch(/:root \{\s*--font-ui: "Archivo", /);
+    expect(lightbox).toContain('src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2")');
+    expect(tokenBody).toMatch(/--font-brand: "TASA Orbiter", /);
+  });
+
+  it("goes solid without backdrop-filter and when reduced transparency is asked for", () => {
+    expect(tokenBody).toMatch(/@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*:root \{ --glass-a: 1 !important; --glass-a2: 1 !important; \}/);
+    expect(tokenBody).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*:root \{ --glass-a: 1 !important; --glass-a2: 1 !important; --glass-blur-2: none; \}/);
+  });
+
+  it("animates nothing, and blurs only the phone's drawer (nothing else has anything behind it but the lights)", () => {
+    expect(lightbox).not.toMatch(/\b(transition|animation)\s*:/);
+    const blurs = [...lightbox.matchAll(/([^{}]+)\{[^}]*(?<!-webkit-)backdrop-filter: var\(--glass-blur-2\)/g)].map((m) => m[1].trim());
+    expect(blurs).toEqual([".workbench .sidebar"]);
+    expect(lightbox.match(/(?<!-webkit-)backdrop-filter:/g)).toHaveLength(1);
+  });
+});

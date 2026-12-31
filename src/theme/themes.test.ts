@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkPalette, COLOR_VARS, oklch } from "./contrast";
 import { BASE_TOKENS, DEEP_FIELD, ELECTRIC_BLUE, POCKET_THEMES, SIGNAL, SLATE } from "./palettes";
 import {
-  applyTheme, BUILT_IN, CHOSEN_KEY, chooseTheme, chosenTheme, DEFAULT_SEEN_KEY, DEFAULT_THEME_ID, PAINT_KEY, paintFor, parseThemeFile, SIGNAL_SYSTEM_ID, SLATE_SYSTEM_ID, themePalette, themeTemplate,
+  applyTheme, BUILT_IN, CHOSEN_KEY, chooseTheme, chosenTheme, DEFAULT_SEEN_KEY, DEFAULT_THEME_ID, GLASS_VARS, PAINT_KEY, paintFor, parseThemeFile, SIGNAL_SYSTEM_ID, SLATE_SYSTEM_ID, themePalette, themeTemplate,
   type Theme,
 } from "./themes";
+import { glassFor, glassVars } from "./glass";
 
 const json = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const pocketFile = () => ({ name: "Forest", scheme: "dark", colors: { ...POCKET_THEMES.find((t) => t.id === "nord")!.base } });
@@ -230,6 +231,7 @@ describe("applyTheme", () => {
     vi.stubGlobal("localStorage", storage);
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: dark && q.includes("dark") }));
     doc.props.set("--bg", "#123456"); // left over from a palette theme
+    doc.props.set("--glass-a", "0.9"); // and its glass
     applyTheme(theme);
     return { ...doc, stored: JSON.parse(storage.data.get(PAINT_KEY)!) };
   };
@@ -272,11 +274,14 @@ describe("applyTheme", () => {
     expect(r.metas.map((m) => m.content)).toEqual([SLATE.dark.surface, SLATE.dark.surface]);
   });
 
-  it("a palette theme: data-palette=palette and all 40 colours inline", () => {
+  it("a palette theme: data-palette=palette, all 40 colours and its 4 glass values inline", () => {
     const dracula = byId("dracula");
     const r = paint(dracula);
     expect(r.dataset).toMatchObject({ theme: "dark", palette: "palette" });
-    expect([...r.props.keys()].sort()).toEqual(COLOR_VARS.map((v) => `--${v}`).sort());
+    const glass = glassVars(glassFor(themePalette(dracula).palette, "dark"));
+    expect([...r.props.keys()].sort()).toEqual([...COLOR_VARS, ...Object.keys(glass)].map((v) => `--${v}`).sort());
+    for (const [name, value] of Object.entries(glass)) expect(r.props.get(`--${name}`), name).toBe(value);
+    expect(r.stored.glass).toEqual(glass);
     expect(r.props.get("--bg")).toBe("#282a36");
     expect(r.metas.map((m) => m.content)).toEqual([themePalette(dracula).palette.surface, themePalette(dracula).palette.surface]);
   });
@@ -378,7 +383,24 @@ describe("public/theme-boot.js (runs before any module)", () => {
     expect(r.props.get("--active-line")).toHaveLength(9);
     expect(r.props.has("--text")).toBe(false);
     expect(r.props.has("--bg")).toBe(false);
-    expect(r.props.size).toBe(COLOR_VARS.length - 2);
+    expect(r.props.size).toBe(COLOR_VARS.length - 2 + 4);
+  });
+
+  it("paints a palette theme's glass before any module, as the app computed it; a tampered value is refused", () => {
+    const dracula = byId("dracula");
+    const want = glassVars(glassFor(themePalette(dracula).palette, "dark"));
+    const r = boot({ "codeeditor:theme-paint": paintOf(dracula, "dark") }, false);
+    for (const [name, value] of Object.entries(want)) expect(r.props.get(`--${name}`), name).toBe(value);
+    const stored = JSON.parse(paintOf(dracula, "dark"));
+    stored.glass["glass-a"] = "1; background: url(x)";
+    stored.glass["light-a"] = "red";
+    stored.glass["glass-a2"] = "1.5";
+    stored.glass["h-topbar"] = "0.5";
+    const bad = boot({ "codeeditor:theme-paint": JSON.stringify(stored) }, false);
+    for (const name of ["--glass-a", "--light-a", "--glass-a2", "--h-topbar"]) expect(bad.props.has(name), name).toBe(false);
+    expect(bad.props.get("--light-b")).toBe(want["light-b"]);
+    // An own palette's glass is in tokens.css: nothing inline.
+    expect(boot({ "codeeditor:theme-paint": paintOf(byId("slate-dark"), "dark") }, false).props.size).toBe(0);
   });
 
   it("an unknown palette name, or a palette theme with nothing to paint, falls back to the default, Electric Blue", () => {
@@ -390,14 +412,14 @@ describe("public/theme-boot.js (runs before any module)", () => {
     expect(empty.props.size).toBe(0);
   });
 
-  it("applies the 40 colour names only: a layout or size token given a colour (a tampered payload) is refused", () => {
+  it("applies the 40 colour names (and the glass's four) only: a layout or size token given a colour (a tampered payload) is refused", () => {
     const stored = JSON.parse(paintOf(byId("dracula"), "dark"));
     stored.colors["h-topbar"] = "#000000";
     stored.colors["code-size"] = "#000000";
     stored.colors["fs-1"] = "#000000";
     const r = boot({ "codeeditor:theme-paint": JSON.stringify(stored) }, false);
     for (const name of ["--h-topbar", "--code-size", "--fs-1"]) expect(r.props.has(name), name).toBe(false);
-    expect([...r.props.keys()].sort()).toEqual(COLOR_VARS.map((v) => `--${v}`).sort());
+    expect([...r.props.keys()].sort()).toEqual([...COLOR_VARS, ...GLASS_VARS].map((v) => `--${v}`).sort());
   });
 });
 

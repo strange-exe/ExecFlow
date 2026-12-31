@@ -80,6 +80,7 @@ async function selectChars(page: Page, line: Locator, from: number, to: number) 
 }
 
 const fmt = (c: RGB) => `rgb(${c.join(", ")})`;
+const hex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 
 for (const scheme of ["light", "dark"] as const) {
   test(`a failed run marks the error line and the call that led there (${scheme}); the next good run clears both`, async ({ page }, info) => {
@@ -152,11 +153,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect.soft(page.locator(".cm-lint-marker-error"), "the gutter dot stays").toHaveCount(1);
 
     // What is really painted: the band is error-band over the code ground, in the code and the
-    // gutter; a plain line (line 3) is the code ground.
+    // gutter. The Lightbox: the code ground is the pane's glass over the lights, which differ across
+    // the pane, so it is measured on a plain line (line 3) at the same x, not read from --bg.
     const numberOf = (n: number) => page.locator(".cm-lineNumbers .cm-gutterElement").filter({ hasText: new RegExp(`^${n}$`) });
     const [l2, l3, n2, n3] = [await box(lines.nth(1)), await box(lines.nth(2)), await box(numberOf(2)), await box(numberOf(3))];
     let px = await paint(page);
-    const bandColour = stack(t.bg, t["error-band"]);
     const samples = {
       code: px.at(l2.x + l2.width - 30, l2.y + l2.height / 2),
       gutter: px.at(n2.x + 6, n2.y + n2.height / 2),
@@ -164,13 +165,12 @@ for (const scheme of ["light", "dark"] as const) {
       plainGutter: px.at(n3.x + 6, n3.y + n3.height / 2),
     };
     const sampled = Object.fromEntries(Object.entries(samples).map(([k, v]) => [k, fmt(v)]));
+    const bandColour = stack(hex(samples.plainCode), t["error-band"]);
     test.info().annotations.push({ type: "band pixels", description: JSON.stringify({ expected: fmt(bandColour), bg: t.bg, ...sampled }) });
-    expect.soft(distance(samples.plainCode, stack(t.bg)), `plain line ${sampled.plainCode} is the code ground ${t.bg}`).toBeLessThanOrEqual(BLEND);
-    expect.soft(distance(samples.plainGutter, stack(t.bg)), `plain gutter ${sampled.plainGutter}`).toBeLessThanOrEqual(BLEND);
     // 16: well above the cursor-line tint alone (7 in light, measured with the band removed).
     expect.soft(distance(samples.code, samples.plainCode), "the band differs from the plain ground").toBeGreaterThanOrEqual(16);
     expect.soft(distance(samples.code, bandColour), `band ${sampled.code} is error-band over bg ${fmt(bandColour)}`).toBeLessThanOrEqual(BLEND);
-    expect.soft(distance(samples.gutter, bandColour), `gutter cell ${sampled.gutter}`).toBeLessThanOrEqual(BLEND);
+    expect.soft(distance(samples.gutter, stack(hex(samples.plainGutter), t["error-band"])), `gutter cell ${sampled.gutter}`).toBeLessThanOrEqual(BLEND);
     await page.screenshot({ path: `${name}-calc.png`, animations: "disabled" });
     await hierarchyShots(page, `${name}-calc`);
 
@@ -180,8 +180,9 @@ for (const scheme of ["light", "dark"] as const) {
     const onBand = await selectChars(page, lines.nth(1), 0, 4);
     px = await paint(page);
     const insideBand = px.at(onBand.x + onBand.w / 2, onBand.y + onBand.h / 2);
+    const groundUnderBand = px.at(onBand.x + onBand.w / 2, l3.y + l3.height / 2);
     const outsideBand = px.at(l2.x + l2.width - 30, l2.y + l2.height / 2);
-    const selectedBand = stack(t.bg, t.selection, t["error-band"]);
+    const selectedBand = stack(hex(groundUnderBand), t.selection, t["error-band"]);
     expect.soft(distance(insideBand, outsideBand), `selection on the error line: ${fmt(insideBand)} vs ${fmt(outsideBand)}`).toBeGreaterThanOrEqual(4);
     expect.soft(distance(insideBand, selectedBand), `error band over the selection ${fmt(insideBand)}, expected ${fmt(selectedBand)}`).toBeLessThanOrEqual(BLEND);
     await page.screenshot({ path: `${name}-selection-band.png`, animations: "disabled", clip: { x: l2.x - 80, y: l2.y - 30, width: 420, height: 90 } });
@@ -191,8 +192,9 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(lines.nth(0)).toHaveClass(/\bcm-activeLine\b/);
     px = await paint(page);
     const insideCursor = px.at(onCursorLine.x + onCursorLine.w / 2, onCursorLine.y + onCursorLine.h / 2);
+    const groundUnderCursor = px.at(onCursorLine.x + onCursorLine.w / 2, l3.y + l3.height / 2);
     const outsideCursor = px.at(l1.x + l1.width - 30, l1.y + l1.height / 2);
-    const selectedCursor = stack(t.bg, t.selection, t["active-line"]);
+    const selectedCursor = stack(hex(groundUnderCursor), t.selection, t["active-line"]);
     expect.soft(distance(insideCursor, outsideCursor), `selection on the cursor line: ${fmt(insideCursor)} vs ${fmt(outsideCursor)}`).toBeGreaterThanOrEqual(4);
     expect.soft(distance(insideCursor, selectedCursor), `cursor line over the selection ${fmt(insideCursor)}, expected ${fmt(selectedCursor)}`).toBeLessThanOrEqual(BLEND);
     await page.screenshot({ path: `${name}-selection-cursor.png`, animations: "disabled", clip: { x: l1.x - 80, y: l1.y - 30, width: 420, height: 90 } });

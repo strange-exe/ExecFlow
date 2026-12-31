@@ -118,17 +118,20 @@ for (const vp of viewports) {
       // 3b. After the failed run (reading order 1): Run steps back to its outline style.
       await expect(page.locator("#app")).toHaveAttribute("data-last-run", "failed");
       // On a phone Run floats over the code (Workbench stage 4), so its outline keeps an opaque
-      // ground: the raised surface; elsewhere no fill.
-      const raised = await page.evaluate(() => {
-        const probe = document.createElement("span");
-        probe.style.backgroundColor = "var(--surface-raised)";
-        document.body.append(probe);
-        const c = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return c;
-      });
+      // ground: the raised surface. The Lightbox (2026-12-31): on the desktop run strip's glass it
+      // keeps one too, a step off the glass: the page's ground in light, the raised surface in dark.
+      const tokenColour = (name: string) =>
+        page.evaluate((n) => {
+          const probe = document.createElement("span");
+          probe.style.backgroundColor = `var(--${n})`;
+          document.body.append(probe);
+          const c = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return c;
+        }, name);
+      const raised = await tokenColour("surface-raised");
       if (narrow) expect(await runFill(page), "Run has stepped back to its opaque outline").toBe(raised);
-      else expect(await runFill(page), "Run has stepped back").toMatch(TRANSPARENT);
+      else expect(await runFill(page), "Run has stepped back to its outline on a ground set into the glass").toBe(scheme === "dark" ? raised : await tokenColour("bg"));
       if (!narrow) {
         // The error is in calc.py: the editor head's jump names it, Tab reaches it from the
         // tabs, and it opens calc.py at line 2 with the focus in the code.

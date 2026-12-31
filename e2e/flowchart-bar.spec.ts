@@ -217,6 +217,26 @@ test.describe("legend and colours", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("the dashed ring round the box at the cursor has a legend entry, shown only while a box holds the cursor", async ({ page }) => {
+    await chartFor(page, [{ name: "main.c", text: EVENS }], "main.c");
+    const entry = legend(page).locator("[data-caret]");
+    // Line 1 (#include) is in no box: no ring, so the legend doesn't mention one.
+    await page.locator(".cm-content .cm-line").first().click();
+    await expect(page.locator('.fc-stage g[data-current="true"]')).toHaveCount(0);
+    await expect(entry).toBeHidden();
+    // A line inside main: its box gets the ring, and the legend names it, in the ring's own look.
+    await page.locator(".cm-content .cm-line", { hasText: "scanf" }).click();
+    await expect(page.locator('.fc-stage g[data-current="true"]')).toHaveCount(1);
+    await expect(entry).toBeVisible();
+    await expect(entry).toHaveText("Box at your cursor");
+    const [ring, swatch] = await page.evaluate(() => {
+      const look = (el: Element) => ({ stroke: getComputedStyle(el).stroke, dash: getComputedStyle(el).strokeDasharray });
+      return [look(document.querySelector('.fc-stage g[data-current="true"] .fc-ring')!), look(document.querySelector(".fc-legend [data-caret] rect")!)];
+    });
+    expect(swatch).toEqual(ring);
+    expect(await entry.locator("svg").getAttribute("aria-hidden")).toBe("true");
+  });
+
   test("no chart, no legend: an empty file shows its message alone", async ({ page }) => {
     await chartFor(page, [{ name: "main.c", text: EVENS }, { name: "empty.c", text: "" }], "main.c");
     await expect(legend(page)).toBeVisible();

@@ -37,6 +37,11 @@
 }
 
 :root {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.94;
+  --glass-a2: 0.94;
+  --light-a: #aec7c0;
+  --light-b: #dedcc7;
   color-scheme: light;
 
   /* ---- colour contract v2 (src/theme/contrast.ts lists every variable), ExecFlow Deep Field light ---- */
@@ -90,6 +95,11 @@
 }
 
 :root[data-theme="dark"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.69;
+  --glass-a2: 0.86;
+  --light-a: #435850;
+  --light-b: #44472c;
   color-scheme: dark;
   /* ExecFlow Deep Field dark: the workbench sits in one spruce field. */
   --bg: #13201b;
@@ -138,6 +148,11 @@
 }
 
 :root[data-palette="electric-blue"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.62;
+  --glass-a2: 0.84;
+  --light-a: #b9c7f2;
+  --light-b: #e9c8d7;
   /* ExecFlow Electric Blue light, the default since 2026-11-18 (Workbench): white chrome, the code
      on the graphite ground a step below it, one blue for Run, blue ink for links and location, a
      pink focus, red for errors only. The console is the chrome's own ground (no dark card). */
@@ -187,6 +202,11 @@
 }
 
 :root[data-palette="electric-blue"][data-theme="dark"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.55;
+  --glass-a2: 0.86;
+  --light-a: #243256;
+  --light-b: #45313e;
   /* ExecFlow Electric Blue dark: graphite chrome, the code on the near-black ground, raised layers a
      step lighter; the blue Run is the brightest object, pink marks focus. */
   --bg: #0c0c0e;
@@ -234,6 +254,11 @@
 }
 
 :root[data-palette="signal"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.92;
+  --glass-a2: 0.92;
+  --light-a: #c1cef9;
+  --light-b: #cee2e6;
   /* ExecFlow Signal light, the default (Workbench Pro ladder, 2026-10-29): a quiet slate frame on
      --surface, the code on a white card, one electric blue for the action and location, a teal
      focus, red for errors only. The output panel is the dark console (the block after the dark one). */
@@ -283,6 +308,11 @@
 }
 
 :root[data-palette="signal"][data-theme="dark"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.55;
+  --glass-a2: 0.86;
+  --light-a: #354161;
+  --light-b: #23444c;
   /* ExecFlow Signal dark: a near-black frame, the code on a slate card with a 1 px edge 1.60:1 off
      the frame, the console darker still; the pale blue Run is the brightest object. */
   --bg: #15181d;
@@ -388,6 +418,11 @@
 }
 
 :root[data-palette="slate"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.82;
+  --glass-a2: 0.84;
+  --light-a: #b1cff2;
+  --light-b: #cadef6;
   /* ExecFlow Slate light (the picker theme kept from v1, on contract v2). */
   --bg: #fdfdff;
   --surface: #f6f8fa;
@@ -434,6 +469,11 @@
 }
 
 :root[data-palette="slate"][data-theme="dark"] {
+  /* The Lightbox's glass (src/theme/glass.ts glassFor; glass.test.ts keeps these equal). */
+  --glass-a: 0.63;
+  --glass-a2: 0.86;
+  --light-a: #273f5d;
+  --light-b: #22364f;
   /* ExecFlow Slate dark. */
   --bg: #0e1217;
   --surface: #14171d;
@@ -542,6 +582,8 @@
 
   /* ---- type: TASA Orbiter for the interface, Geist Mono for code, the log and file names ---- */
   --font-ui: "TASA Orbiter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* The wordmark's "Flow" (wordmark.css): TASA Orbiter on every page, whatever the interface font. */
+  --font-brand: "TASA Orbiter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --font-name: var(--font-code);
   /* Three chrome tiers, each a size step and a colour step (text, text-secondary, text-muted). The
@@ -684,3 +726,36 @@
 :root[data-ligatures="on"] *,
 :root[data-ligatures="on"] *::before,
 :root[data-ligatures="on"] *::after { font-feature-settings: "ss11"; }
+
+/* ------------------------------------------------------------------ the editor's glass (lightbox.css) */
+/* Panes are the theme's --surface at the strength glassFor chose (--glass-a, --glass-a2: set per own
+   palette above, by applyTheme and theme-boot.js otherwise; solid where unset). */
+:root {
+  --glass-1: color-mix(in srgb, var(--surface) calc(var(--glass-a, 1) * 100%), transparent);
+  --glass-2: color-mix(in srgb, var(--surface) calc(var(--glass-a2, 1) * 100%), transparent);
+  /* A pane's edge is decoration: the gap of ground around it already shows where it ends. */
+  --glass-edge: color-mix(in srgb, var(--text) 10%, transparent);
+  --glass-top: rgb(255 255 255 / 0.7);
+  /* The phone drawer's blur over the code it covers (the panes and bars have none: lightbox.css). */
+  --glass-blur-2: blur(26px) saturate(150%);
+  --lift-1: 0 1px 3px rgb(20 30 80 / 0.06), 0 24px 48px -20px rgb(20 30 80 / 0.16);
+  --lift-2: 0 1px 2px rgb(20 30 80 / 0.06), 0 10px 22px -10px rgb(20 30 80 / 0.14);
+  /* A tab or row lifted on the glass: the surface, half way. */
+  --glass-lift: color-mix(in srgb, var(--surface) 60%, transparent);
+  --pane-gap: 9px;
+  --r-pane: 14px;
+  --r-bar: 12px;
+}
+:root[data-theme="dark"] {
+  --glass-edge: color-mix(in srgb, var(--text) 14%, transparent);
+  --glass-top: rgb(255 255 255 / 0.06);
+  --lift-1: 0 2px 6px rgb(0 0 0 / 0.35), 0 30px 60px -24px rgb(0 0 0 / 0.55);
+  --lift-2: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 26px -12px rgb(0 0 0 / 0.5);
+}
+/* Solid wherever glass can't be drawn or isn't wanted. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-a: 1 !important; --glass-a2: 1 !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-a: 1 !important; --glass-a2: 1 !important; --glass-blur-2: none; }
+}

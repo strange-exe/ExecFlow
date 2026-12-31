@@ -188,18 +188,20 @@ test("a 'match device' preview redraws when the device switches scheme with the 
   await expect(radio).toBeFocused();
 });
 
-test("fonts: TASA Orbiter and Geist Mono load at every weight used and the weights differ; ligatures stay off unless chosen, which changes ligatures only", async ({ page, browserName }) => {
+test("fonts: Archivo, TASA Orbiter and Geist Mono load at every weight used and the weights differ; ligatures stay off unless chosen, which changes ligatures only", async ({ page, browserName }) => {
   await openApp(page);
   await page.locator('.starter[data-language="c"]').click();
   await expect(page.locator(".cm-content")).toContainText("#include");
   const family = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).fontFamily);
-  expect(await family("body")).toMatch(/^"?TASA Orbiter"?,/);
+  // The editor's interface is Archivo (the Lightbox, 2026-12-31); the wordmark's Flow keeps TASA Orbiter.
+  expect(await family("body")).toMatch(/^"?Archivo"?,/);
+  expect(await family(".wm-flow")).toMatch(/^"?TASA Orbiter"?,/);
   expect(await family(".cm-content")).toMatch(/^"?Geist Mono"?,/);
   expect(await family(".tab-name")).toMatch(/^"?Geist Mono"?,/);
   expect(await page.locator("body").evaluate((el) => getComputedStyle(el).fontSize)).toBe("14px");
 
   const faces = await page.evaluate(async () => {
-    const want = [["TASA Orbiter", "400", "normal"], ["TASA Orbiter", "500", "normal"], ["TASA Orbiter", "600", "normal"], ["Geist Mono", "400", "normal"], ["Geist Mono", "400", "italic"], ["Geist Mono", "600", "normal"]];
+    const want = [["Archivo", "400", "normal"], ["Archivo", "500", "normal"], ["Archivo", "600", "normal"], ["TASA Orbiter", "400", "normal"], ["TASA Orbiter", "500", "normal"], ["TASA Orbiter", "600", "normal"], ["Geist Mono", "400", "normal"], ["Geist Mono", "400", "italic"], ["Geist Mono", "600", "normal"]];
     const out: string[] = [];
     // The last one is a control: a family nobody declared must come out missing.
     for (const [fam, weight, style] of [...want, ["No Such Family", "400", "normal"]]) {
@@ -212,7 +214,7 @@ test("fonts: TASA Orbiter and Geist Mono load at every weight used and the weigh
   expect(faces.pop()).toMatch(/^No Such Family 400 normal: missing/);
   expect(faces.filter((f) => !f.endsWith(": loaded"))).toEqual([]);
   // Nothing else is declared: Geist and JetBrains Mono (and before them Source Sans 3 and Source Code Pro) are gone.
-  expect(await page.evaluate(() => [...new Set([...document.fonts].map((f) => f.family.replace(/"/g, "")))].sort())).toEqual(["Geist Mono", "TASA Orbiter"]);
+  expect(await page.evaluate(() => [...new Set([...document.fonts].map((f) => f.family.replace(/"/g, "")))].sort())).toEqual(["Archivo", "Geist Mono", "TASA Orbiter"]);
 
   // One variable file draws 400 and 600 differently in every engine (WebKit once drew a variable
   // face at its default instance only). TASA Orbiter keeps nearly the same advance at every weight
@@ -258,20 +260,39 @@ test("fonts: TASA Orbiter and Geist Mono load at every weight used and the weigh
 });
 
 for (const scheme of SCHEMES) {
-  test(`desktop ${scheme}: Workbench from 1100 px, flush panes split by 1 px hairlines: the code (over its console) and the chart on --bg, the chrome on --surface`, async ({ page }) => {
+  test(`desktop ${scheme}: the Lightbox from 1100 px, glass panes floating a gap apart: the code (over its console) and the chart, the bars more opaque`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
     await signalIn(page, scheme);
     const p = SIGNAL[scheme];
     const c = CONSOLE[scheme];
-    const corners = ["border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius"];
-    const square = Object.fromEntries(corners.map((k) => [k, "0px"]));
     const hairline = (shadow: string) => expect(shadow, "a 1 px --divider hairline").toContain(`${rgbOf(p.divider)} 0px`);
 
-    // The empty workspace (Workbench, .claude/design/editor9/a): no cards, no canvas round them;
-    // the code pane is flush, square, on the code's ground, and the run strip is its foot.
-    expect((await page.locator(".center").evaluate((el) => getComputedStyle(el, "::before").content))).toBe("none");
-    expect(await styleOf(page, ".editor-area", [...corners, "border-top-width", "background-color"])).toEqual({ ...square, "border-top-width": "0px", "background-color": rgbOf(p.bg) });
+    // The Lightbox (2026-12-31, the owner's pick over Workbench's flush panes): the window is the
+    // ground, with two static lights; the top bar, the panes and the status bar float on it, a 9 px
+    // gap apart, each the theme's --surface as glass (glass.ts picks the strength per theme).
+    const G = 9;
+    const glassOf = (sel: string, pseudo?: string) =>
+      page.locator(sel).first().evaluate((el, ps) => {
+        const st = getComputedStyle(el, ps ?? null);
+        return { bg: st.backgroundColor, filter: st.backdropFilter || st.getPropertyValue("-webkit-backdrop-filter") };
+      }, pseudo);
+    const isGlass = (g: { bg: string; filter: string }, sel: string) => {
+      // No blur: nothing but the soft lights is ever behind a pane or a bar (lightbox.css).
+      expect(g.filter, `${sel}: no backdrop filter`).toMatch(/^(none|)$/);
+      expect(g.bg, `${sel}: translucent --surface`).toMatch(/^color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0?\.\d+\)$|^color\(srgb [\d.]+ [\d.]+ [\d.]+\)$/);
+    };
+    const shapeOf = async (sel: string, pseudo?: string) =>
+      page.locator(sel).first().evaluate((el, ps) => {
+        const st = getComputedStyle(el, ps ?? null);
+        return { radius: st.borderTopLeftRadius, edge: st.borderTopWidth };
+      }, pseudo);
+
+    // The empty workspace: the code and its console are one pane, drawn once behind them
+    // (.center::before), rounded, with a 1 px edge; the code sits on it with no ground of its own.
+    isGlass(await glassOf(".center", "::before"), ".center::before");
+    expect(await shapeOf(".center", "::before")).toEqual({ radius: "14px", edge: "1px" });
+    expect(await styleOf(page, ".editor-area", ["border-top-width", "background-color"])).toEqual({ "border-top-width": "0px", "background-color": "rgba(0, 0, 0, 0)" });
     await expect(page.locator(".center > .panel > .run-strip")).toBeVisible();
     await expect(page.locator("#chart-board")).toBeHidden();
 
@@ -280,48 +301,39 @@ for (const scheme of SCHEMES) {
     expect((await run(page)).status).toBe("error");
     await openFromTree(page, "calc.py");
 
-    // The chrome: the main area, the top bar (a hairline under it) and the mono status bar (a
-    // hairline over it) on --surface; the boards' area on the code's ground with no padding and no
-    // column gap (the 9 px board splitter is its own column).
-    expect((await styleOf(page, ".main", ["background-color"]))["background-color"]).toBe(rgbOf(p.surface));
-    expect(await styleOf(page, ".center", ["background-color", "padding-right", "padding-bottom", "padding-left", "padding-top", "column-gap"])).toEqual({
-      "background-color": rgbOf(p.bg), "padding-right": "0px", "padding-bottom": "0px", "padding-left": "0px", "padding-top": "0px", "column-gap": "0px",
-    });
-    const top = await styleOf(page, ".topbar", ["background-color", "box-shadow", "border-bottom-width"]);
-    expect(top["background-color"]).toBe(rgbOf(p.surface));
-    hairline(top["box-shadow"]);
-    await expect(page.locator(".workbench > .statusbar")).toBeVisible();
-    const foot = await styleOf(page, ".workbench > .statusbar", ["background-color", "box-shadow"]);
-    expect(foot["background-color"]).toBe(rgbOf(p.surface));
-    hairline(foot["box-shadow"]);
-    const [codeBox, chartBox] = [(await page.locator("#editor-area").boundingBox())!, (await page.locator("#chart-board").boundingBox())!];
-    expect(Math.round(chartBox.x - (codeBox.x + codeBox.width)), "the 9 px board splitter between the panes").toBe(9);
-
-    // Flush panes: square corners, no edge and no shadow of their own; one soft shadow is kept for
-    // floating things (menus, dialogs).
-    for (const sel of [".editor-area", "#chart-board", ".center > .panel"]) {
-      const { "box-shadow": shadow, ...shape } = await styleOf(page, sel, [...corners, "border-top-width", "border-left-width", "box-shadow"]);
-      expect(shape, sel).toEqual({ ...square, "border-top-width": "0px", "border-left-width": "0px" });
-      // Only inset hairlines (no blur): "<colour> 0px 0px 0px 1px inset" or none.
-      for (const part of shadow === "none" ? [] : shadow.split(/,(?![^(]*\))/)) expect(part, `${sel}: no drop shadow`).toMatch(/inset/);
+    // The bars: the top bar and the status bar, rounded glass a little more opaque than the panes.
+    expect((await styleOf(page, ".main", ["background-color"]))["background-color"]).toBe("rgba(0, 0, 0, 0)");
+    for (const sel of [".topbar", ".workbench > .statusbar"]) {
+      isGlass(await glassOf(sel), sel);
+      expect(await shapeOf(sel), sel).toEqual({ radius: "12px", edge: "1px" });
     }
-    expect((await styleOf(page, ".editor-area", ["background-color"]))["background-color"]).toBe(rgbOf(p.bg));
-    // The panel's ground, the program's text and the browser's own controls and scrollbars in it, in
-    // the console's colours. From 1100 px (Flow Board S2) the console is the code board's foot, so in
-    // light it is Signal light's own light console, not Workbench Pro's dark card (still the
-    // console under 1100 px: CONSOLE.light, flow-board.spec.ts).
-    const wide = scheme === "light" ? { "terminal-bg": "#f4f5f8", "terminal-fg": "#16191d", "color-scheme": "light" } : { ...c, "color-scheme": "dark" };
-    expect(await styleOf(page, ".center > .panel", ["background-color", "color-scheme"])).toEqual({ "background-color": rgbOf(wide["terminal-bg"]), "color-scheme": wide["color-scheme"] });
+    // The panes: the rail with the file list, the code with its console, and the chart.
+    for (const sel of [".rail", "#sidebar", "#chart-board"]) isGlass(await glassOf(sel), sel);
+    expect((await shapeOf("#chart-board")).radius).toBe("14px");
+    // Lifted off the ground: a soft drop shadow under each pane, not only inset lines.
+    for (const [sel, ps] of [["#chart-board", undefined], [".center", "::before"]] as const) {
+      const shadow = await page.locator(sel).evaluate((el, x) => getComputedStyle(el, x ?? null).boxShadow, ps);
+      expect(shadow.split(/,(?![^(]*\))/).some((part) => !/inset/.test(part)), `${sel}: a drop shadow`).toBe(true);
+    }
+    const [codeBox, chartBox] = [(await page.locator("#editor-area").boundingBox())!, (await page.locator("#chart-board").boundingBox())!];
+    expect(Math.round(chartBox.x - (codeBox.x + codeBox.width)), "the 9 px board splitter: the gap between the panes").toBe(G);
+    // Inside the panes nothing paints its own ground: the code, the console and the chart's stage sit
+    // on the glass (glass.ts checks their colours there, over the ground and both lights).
+    for (const sel of [".editor-area", ".center > .panel", "#chart-board .fc-stage"]) {
+      expect((await styleOf(page, sel, ["background-color"]))["background-color"], sel).toBe("rgba(0, 0, 0, 0)");
+    }
+    // The console's colours: from 1100 px it is the code pane's foot, in Signal light its own light
+    // console (Workbench Pro's dark card is the console under 1100 px only, flow-board.spec.ts).
+    const wide = scheme === "light" ? { "terminal-fg": "#16191d", "color-scheme": "light" } : { "terminal-fg": c["terminal-fg"], "color-scheme": "dark" };
+    expect((await styleOf(page, ".center > .panel", ["color-scheme"]))["color-scheme"]).toBe(wide["color-scheme"]);
     expect((await styleOf(page, "#panel-output .console", ["color"])).color).toBe(rgbOf(wide["terminal-fg"]));
-    // The chart's ground: its own tone with the static dot grid, on the stage only.
-    const stage = await styleOf(page, "#chart-board .fc-stage", ["background-color", "background-image", "animation-name"]);
-    expect(stage["background-color"]).not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+    // The chart's static dot grid stays, on the stage only.
+    const stage = await styleOf(page, "#chart-board .fc-stage", ["background-image", "animation-name"]);
     expect(stage["background-image"]).toMatch(/^radial-gradient\(/);
     expect(stage["animation-name"]).toBe("none");
     expect((await styleOf(page, ".editor-area", ["background-image"]))["background-image"]).toBe("none");
-    // Flush to the boards' area: the chart pane to its right and bottom edges, the code at its left
-    // and top, equal panes (the 9 px splitter between); the console under the code with the 1 px
-    // splitter line (its 24 px target is its ::after) between them.
+    // The panes' places: the code at the code pane's left and top, the console at its foot, the chart
+    // pane level with it; the console under the code with the 1 px splitter line between them.
     const [center, area, panel, chart] = [await boxOf(page, ".center"), await boxOf(page, ".editor-area"), await boxOf(page, ".center > .panel"), await boxOf(page, "#chart-board")];
     expect(Math.round(center.right - chart.right)).toBe(0);
     expect(Math.round(center.bottom - chart.bottom)).toBe(0);
@@ -330,11 +342,10 @@ for (const scheme of SCHEMES) {
     expect(Math.round(area.top - center.top)).toBe(0);
     expect(Math.round(chart.top - center.top)).toBe(0);
     expect(Math.round(panel.top - area.bottom), "the 1 px splitter between the code and its console").toBe(1);
-    expect(Math.abs(chart.width - area.width), "two equal panes").toBeLessThan(1);
 
-    // The tab bar is chrome: --surface with a hairline under it.
+    // The tab bar sits on the pane's glass too, with a hairline under it.
     const head = await styleOf(page, ".editor-head", ["background-color", "box-shadow"]);
-    expect(head["background-color"]).toBe(rgbOf(p.surface));
+    expect(head["background-color"]).toBe("rgba(0, 0, 0, 0)");
     hairline(head["box-shadow"]);
 
     // The console hidden to its head still docks at the code's foot, the chart pane beside it.
@@ -432,7 +443,19 @@ for (const scheme of SCHEMES) {
     await openFromTree(page, "main.py");
     const p = SIGNAL[scheme];
     expect(await styleOf(page, ".editor-area", ["border-top-left-radius", "border-top-width", "border-left-width"])).toEqual({ "border-top-left-radius": "0px", "border-top-width": "0px", "border-left-width": "0px" });
-    expect(await styleOf(page, ".center", ["padding-right", "padding-bottom", "background-color"])).toEqual({ "padding-right": "0px", "padding-bottom": "0px", "background-color": rgbOf(p.bg) });
+    expect(await styleOf(page, ".center", ["padding-right", "padding-bottom"])).toEqual({ "padding-right": "0px", "padding-bottom": "0px" });
+    // The Lightbox (2026-12-31): the code's ground is the theme's surface as glass, at the strength
+    // glass.ts chose for the theme (its --glass-a), over the lights (no blur: they are soft already).
+    const glass = await page.locator(".center").evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, filter: s.backdropFilter || s.getPropertyValue("-webkit-backdrop-filter"), a: getComputedStyle(document.documentElement).getPropertyValue("--glass-a").trim() };
+    });
+    expect(glass.filter).toMatch(/^(none|)$/);
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(p.surface.slice(i, i + 2), 16) / 255);
+    const parts = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+) \/ ([\d.]+)\)$/.exec(glass.bg);
+    expect(parts, glass.bg).not.toBeNull();
+    [r, g, b].forEach((v, i) => expect(Math.abs(Number(parts![i + 1]) - v), `channel ${i}`).toBeLessThan(0.01));
+    expect(Number(parts![4])).toBeCloseTo(Number(glass.a), 2);
     const h = async (sel: string) => Math.round((await boxOf(page, sel)).height);
     expect(await h(".topbar")).toBe(56);
     // Run floats over the board, 52 px (Workbench stage 4, editor option A's phone frame).
@@ -445,7 +468,7 @@ for (const scheme of SCHEMES) {
     expect(Math.round((await boxOf(page, ".statusbar")).bottom)).toBe(844);
     // The status bar's top edge: light draws a 2 px rule in the location blue, dark the 1 px divider.
     expect((await styleOf(page, ".statusbar", ["box-shadow"]))["box-shadow"]).toBe(scheme === "light" ? `${rgbOf(p.location)} 0px 2px 0px 0px inset` : `${rgbOf(p.divider)} 0px 1px 0px 0px inset`);
-    expect(await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?TASA Orbiter"?,/);
+    expect(await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Archivo"?,/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no sideways scroll").toBe(true);
   });
 }

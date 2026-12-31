@@ -6,7 +6,7 @@ import {
   ALPHA_OK, CHART_MIXES, checkPalette, checkRules, COLOR_VARS, contrast, IMAGE_MIXES, isTokenValue, lift, luminance, over, PAIRS, readablePalette, resolve, UI_MIXES, type Palette,
 } from "./contrast";
 import { DEEP_FIELD, ELECTRIC_BLUE, expandBase, POCKET_THEMES, SIGNAL, SIGNAL_CONSOLE, SLATE } from "./palettes";
-import { BUILT_IN, themePalette } from "./themes";
+import { BUILT_IN, GLASS_VARS, themePalette } from "./themes";
 
 const failures = (p: Palette) => checkPalette(p).filter((r) => !r.pass).map((r) => `${r.fg} on ${r.bg}: ${r.ratio.toFixed(2)} < ${r.min}`);
 const SCHEMES = ["light", "dark"] as const;
@@ -326,8 +326,9 @@ describe("tokens.css and the first paint", () => {
     for (const [palette, selector] of blocks) {
       const text = block(selector);
       for (const v of COLOR_VARS) expect(text, `${selector} --${v}`).toContain(`\n  --${v}: ${palette[v]};\n`);
-      // Exactly the 40 colour tokens (and no v1 name such as --accent).
-      const declared = [...text.matchAll(/\n {2}--([a-z0-9-]+):/g)].map((m) => m[1]).filter((n) => !["scrim", "shadow-pop", "status-edge"].includes(n));
+      // Exactly the 40 colour tokens (and no v1 name such as --accent). The glass's four values
+      // are declared here too; glass.test.ts checks them.
+      const declared = [...text.matchAll(/\n {2}--([a-z0-9-]+):/g)].map((m) => m[1]).filter((n) => !["scrim", "shadow-pop", "status-edge", ...GLASS_VARS].includes(n));
       expect(declared.sort(), selector).toEqual([...COLOR_VARS].sort());
     }
   });
