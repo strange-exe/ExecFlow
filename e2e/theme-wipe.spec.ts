@@ -437,13 +437,20 @@ for (const vp of [{ name: "1440", width: 1440, height: 900 }, { name: "390", wid
         if (info.project.name === "firefox") return;
         const half = taken["2-half"];
         // Two themes can share a colour at one pixel (a hovered label's ground): sample, near the press and near
-        // the far corner, the pixel where the old and the new theme differ most.
+        // the far corner, the pixel where the old and the new theme differ most. The pressed radio itself is left
+        // out: the sweep's overlay takes the pointer, so the radio can lose its hover shade before the new picture
+        // is taken, while the last screenshot has it hovered (CI run 52980177674, chromium: the sample landed on
+        // the radio, half way Dracula's accent, after it the lighter hover shade).
+        const radio = (await option(dialog, c.to).locator("input").boundingBox())!;
+        const onRadio = (px: number, py: number) =>
+          px >= radio.x - 2 && px <= radio.x + radio.width + 2 && py >= radio.y - 2 && py <= radio.y + radio.height + 2;
         const sharpest = (cx: number, cy: number) => {
           let best = { x: cx, y: cy, d: -1 };
           for (let dy = -32; dy <= 32; dy += 8) {
             for (let dx = -32; dx <= 32; dx += 8) {
               const px = Math.min(Math.max(cx + dx, 0), vp.width - 1);
               const py = Math.min(Math.max(cy + dy, 0), vp.height - 1);
+              if (onRadio(px, py)) continue;
               const d = dist(before.at(px, py), after.at(px, py));
               if (d > best.d) best = { x: px, y: py, d };
             }
