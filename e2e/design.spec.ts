@@ -403,8 +403,17 @@ test("a reload while the italic face is still downloading logs no error and no f
     return null;
   });
   expect(url, "the italic face's file").not.toBeNull();
-  // Closed, so the real tab is the one that holds the writer lock.
+  // Closed, so the real tab is the one that holds the writer lock. WebKit lets a closed tab's lock
+  // go a moment later, and a tab that starts before then opens read-only (the starter then opens
+  // nothing: 8 of 12 local WebKit runs, 2026-12-31), so the real tab waits, on a page of the same
+  // origin that takes no lock, until no workspace lock is held.
   await probe.close();
+  await page.goto("/about");
+  await expect
+    .poll(() => page.evaluate(async () => ((await navigator.locks.query()).held ?? []).filter((l) => l.name?.startsWith("codeeditor/ws/")).length), {
+      message: "the probe's workspace lock is let go",
+    })
+    .toBe(0);
   // Every response for the face is held until the reload has started (a 20 s cap in case it never
   // does), so the reload comes during the download however early the face was asked for.
   let heldAt = 0;
