@@ -53,9 +53,9 @@ test("the panel is its bar until the first run, Ctrl+` opens it, and Run opens i
   await expect(page.locator("#panel-problems")).toBeHidden();
   await expect(page.locator("#panel-flowchart")).toBeHidden();
   await expect(page.locator("#panel-checks")).toBeHidden();
-  // Its 44 px head and the Output tab's tool row (Input is given before a first run), inside the
-  // card's 1 px edge.
-  const collapsedHeight = async () => Math.round((await box(page, "#panel .panel-bar")).height + (await box(page, "#panel .panel-actions")).height + 2);
+  // Its 44 px head and the Output tab's tool row (Input is given before a first run). The Lightbox:
+  // the code and the console are one pane, whose edge is drawn round both, not round the console.
+  const collapsedHeight = async () => Math.round((await box(page, "#panel .panel-bar")).height + (await box(page, "#panel .panel-actions")).height);
   expect((await box(page, "#panel .panel-bar")).height).toBe(44);
   await expect(page.locator("#input-toggle")).toBeVisible();
   expect(Math.round((await box(page, "#panel")).height), "the collapsed panel is its head and tool row").toBe(await collapsedHeight());
@@ -107,7 +107,11 @@ test("Run steps back after a failed run, keeps its name, shortcut and Ctrl+Enter
   await expect(runButton).toHaveAccessibleName("Run");
   await expect(runButton).toHaveAttribute("aria-keyshortcuts", "Control+Enter");
   await expect(runButton).toHaveAttribute("title", /^Run \((Ctrl|Cmd)\+Enter\)$/);
-  expect(await runFill(page), "after a failure Run is an outline").toMatch(TRANSPARENT);
+  // An outline, no longer the action's fill. The Lightbox (2026-12-31): on the run strip's glass it
+  // keeps an opaque ground a step off the glass (lightbox.css), so it is not transparent there.
+  const stepped = await runFill(page);
+  expect(stepped, "after a failure Run is an outline").not.toBe(filled);
+  if ((await page.locator(".run-strip > #run-button").count()) === 0) expect(stepped).toMatch(TRANSPARENT);
 
   // Ctrl+Enter still runs, and the new run clears the step back while it runs.
   const before = await runs(page);
@@ -408,7 +412,9 @@ test("notices speak from the sidebar's foot: kept rendered while empty, dismisse
   expect(words.x + words.width).toBeLessThanOrEqual(side.x + side.width);
   expect(words.y + words.height).toBeLessThanOrEqual(syncBox.y);
   expect(words.y + words.height).toBeLessThanOrEqual(about.y);
-  expect(Math.round(foot.y + foot.height)).toBe(800);
+  // The Lightbox: the foot ends at the pane's bottom (its 1 px edge in), the window's 9 px margin under it.
+  expect(Math.round(side.y + side.height)).toBe(800 - 9);
+  expect(Math.round(foot.y + foot.height)).toBe(800 - 9 - 1);
   // From the keyboard (WebKit does not focus a button on click): the dismiss button that had the
   // focus goes with the notice, and the focus is back in the code.
   await notice.getByRole("button", { name: "Dismiss notice" }).focus();
@@ -416,7 +422,7 @@ test("notices speak from the sidebar's foot: kept rendered while empty, dismisse
   await expect(notice).toHaveAttribute("data-empty", "true");
   await expect(notice).toHaveCount(1);
   await expect(page.locator(".cm-content")).toBeFocused();
-  expect(Math.round((await box(page, ".sidebar-foot")).y + (await box(page, ".sidebar-foot")).height)).toBe(800);
+  expect(Math.round((await box(page, ".sidebar-foot")).y + (await box(page, ".sidebar-foot")).height)).toBe(800 - 9 - 1);
 });
 
 test("the file menu is grouped by separators that are not focusable and that the arrow keys skip", async ({ page }) => {

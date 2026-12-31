@@ -231,7 +231,7 @@ test.describe("from 1100 px", () => {
     await expect(page.locator("#sidebar .tree-input")).toBeFocused();
   });
 
-  test("the status bar: language, Ln/Col, Spaces, UTF-8, the runtime state and the theme, in mono; the theme opens Settings", async ({ page }) => {
+  test("the status bar: language, Ln/Col, Spaces, UTF-8, the runtime state and the theme, in the interface font with Ln/Col in mono; the theme opens Settings", async ({ page }) => {
     await openApp(page);
     await importFiles(page, [OK]);
     await openFromTree(page, "main.py");
@@ -243,7 +243,9 @@ test.describe("from 1100 px", () => {
     await expect(page.locator("#status-encoding")).toHaveText("UTF-8");
     // The default theme, without "ExecFlow" or "(match device)".
     await expect(page.locator("#status-theme")).toHaveText("Theme: Electric Blue");
-    expect(await bar.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Geist Mono/);
+    // The Lightbox (2026-12-31): its words are interface text; the changing position stays in mono.
+    expect(await bar.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Archivo"?,/);
+    expect(await page.locator("#status-pos").evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Geist Mono/);
     const b = await box(page, ".statusbar");
     expect(Math.round(b.height), "a 26 px bar").toBe(26);
     const theme = page.locator("#status-theme");
@@ -255,7 +257,7 @@ test.describe("from 1100 px", () => {
     await expect(theme).toBeFocused();
   });
 
-  test("Signal light's console is the light console ground here (the code board's foot); under 1100 px it is the dark console card", async ({ page }) => {
+  test("Signal light's console is light here, on the code pane's glass (the board's foot); under 1100 px it is the dark console card, solid", async ({ page }) => {
     await openApp(page);
     // Signal light, chosen in this build (marked, so never moved to the default, Electric Blue).
     await page.evaluate(() => {
@@ -267,7 +269,9 @@ test.describe("from 1100 px", () => {
     await importFiles(page, [OK]);
     await openFromTree(page, "main.py");
     const ground = () => page.locator("#panel").evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(await ground()).toBe("rgb(244, 245, 248)");
+    // The Lightbox: no ground of its own; the code pane's glass shows through (glass.ts checks its
+    // colours there).
+    expect(await ground()).toBe("rgba(0, 0, 0, 0)");
     await page.setViewportSize({ width: 1000, height: 800 });
     await expect(page.locator("#app")).not.toHaveAttribute("data-narrow", "true");
     await expect.poll(ground).toBe("rgb(18, 21, 26)");

@@ -146,7 +146,8 @@ test.describe("desktop", () => {
     // Workbench (2026-11-18): Source control joins the rail (the mock), opening the GitHub status.
     expect(names).toEqual(["Files", "Search", "Source control", "Flowchart", "New file", "Shortcuts", "Settings"]);
     const r = await box(page, ".rail");
-    expect(Math.round(r.x)).toBe(0);
+    // The Lightbox (2026-12-31): the rail floats 9 px in from the window's edge.
+    expect(Math.round(r.x)).toBe(9);
     expect(Math.round(r.width)).toBe(64);
     // Shortcuts and Settings sit at the rail's foot.
     const settings = await box(page, "#settings-button");

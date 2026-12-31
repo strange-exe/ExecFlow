@@ -139,6 +139,14 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
   // The shapes this chart uses, each with its name (a list: a screen reader hears how many).
   const legend = h("ul", { class: "fc-legend", id: "fc-legend", "aria-label": "Shapes" });
   legend.hidden = true;
+  // The dashed ring markCaret draws round the box at the cursor, named while a box has it. Its
+  // swatch is drawn by flowchart.css in the ring's own stroke; decorative, the words say it.
+  const caretSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 16", width: "24", height: "16", "aria-hidden": "true", focusable: "false" })) caretSvg.setAttribute(k, v);
+  const caretRect = caretSvg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect"));
+  for (const [k, v] of Object.entries({ x: "1", y: "2", width: "22", height: "12", rx: "4" })) caretRect.setAttribute(k, v);
+  const caretEntry = h("li", { "data-caret": "" }, caretSvg, "Box at your cursor");
+  caretEntry.hidden = true;
   // Phones fold the legend (owner, 2026-11-19): a Key button in the chart's empty top-left corner
   // opens it over the chart, so the key costs the chart no room. From 900 px the button is hidden
   // (flowchart.css) and the legend shows as before. The wrapper is `display: contents` there, so the
@@ -386,6 +394,7 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
     legend.replaceChildren(
       ...LEGEND.filter((e) => kinds.has(e.kind) || (e.also !== undefined && kinds.has(e.also))).map((e) => h("li", { "data-kind": e.kind }, kindSwatch(e.kind), e.words)),
       ...(traced ? TRACE_LEGEND.map((e) => h("li", { "data-trace": e.which }, traceSwatch(e.which), e.words)) : []),
+      caretEntry,
     );
     setState("ready");
     if (run && key !== saidKey && visible) {
@@ -674,6 +683,7 @@ export function createFlowchartView(panel: HTMLElement, host: ChartHost, client:
       }
     }
     for (const g of nodes()) if (g !== best) g.removeAttribute("data-current");
+    caretEntry.hidden = !best;
     if (best && best.getAttribute("data-current") !== "true") {
       best.setAttribute("data-current", "true");
       if (scroll && visible) reveal(best);

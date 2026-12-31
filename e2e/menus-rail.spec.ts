@@ -294,8 +294,14 @@ test("R5: a long tab name loses its stem's end, never its extension; unsaved is 
   await page.mouse.move(5, 5);
   expect(await tab.locator(".tab-name").evaluate((el) => getComputedStyle(el).fontStyle)).toBe("normal");
   const close = tab.locator(".tab-close");
-  await expect(close.locator(".dirty-dot")).toBeVisible();
-  await expect(close.locator("svg[data-icon=x]")).toBeHidden();
+  // Files autosave 400 ms after the last key (workbench.ts AUTOSAVE_MS), and a slow engine can take
+  // longer than that to get here: each look types again first, so the file is unsaved when looked at.
+  await expect
+    .poll(async () => {
+      await page.keyboard.type("x");
+      return (await close.locator(".dirty-dot").isVisible()) && (await close.locator("svg[data-icon=x]").isHidden());
+    }, { message: "unsaved: the dot shows in the x's place" })
+    .toBe(true);
   // Hover shows the x in the dot's place.
   await close.hover();
   await expect(close.locator("svg[data-icon=x]")).toBeVisible();

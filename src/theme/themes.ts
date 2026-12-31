@@ -8,6 +8,7 @@
 import { checkBytes } from "../core/safety";
 import { shown } from "../ui/dom";
 import { COLOR_VARS, HEX, isTokenValue, readablePalette, type ColorVar, type Palette } from "./contrast";
+import { glassFor, glassVars } from "./glass";
 import {
   BASE_TOKENS, baseOf, DEFAULT_OWN, expandBase, OPTIONAL_TOKENS, OWN, POCKET_THEMES, type BaseColors, type OwnPalette, type Scheme, type ThemeGroup,
 } from "./palettes";
@@ -253,12 +254,20 @@ export interface Paint {
   palette: OwnPalette | "palette";
   /** Inline colours for palette themes; null for the own palettes (tokens.css has them). */
   colors: Palette | null;
+  /** A palette theme's glass (glass.ts), painted inline with its colours; the own palettes' is in tokens.css. */
+  glass?: ReturnType<typeof glassVars>;
 }
+
+/** The glass custom properties a palette theme sets inline (glass.ts glassVars), in theme-boot.js's order. */
+export const GLASS_VARS = ["glass-a", "glass-a2", "light-a", "light-b"] as const;
 
 export function paintFor(theme: Theme): Paint {
   const scheme = activeScheme(theme);
   const system = Boolean(theme.system);
-  if (theme.base) return { system, scheme, palette: "palette", colors: themePalette(theme).palette };
+  if (theme.base) {
+    const colors = themePalette(theme).palette;
+    return { system, scheme, palette: "palette", colors, glass: glassVars(glassFor(colors, scheme)) };
+  }
   return { system, scheme, palette: theme.own ?? DEFAULT_OWN, colors: null };
 }
 
@@ -278,12 +287,13 @@ export function applyTheme(theme: Theme, origin: Point | null = null): void {
   const paint = paintFor(theme);
   storage.set(PAINT_KEY, JSON.stringify(paint));
   const paintPage = () => {
-    for (const v of COLOR_VARS) root.style.removeProperty(`--${v}`);
+    for (const v of [...COLOR_VARS, ...GLASS_VARS]) root.style.removeProperty(`--${v}`);
     root.dataset.theme = paint.scheme;
     root.dataset.themeId = theme.id;
     if (paint.palette === "deep-field") delete root.dataset.palette;
     else root.dataset.palette = paint.palette;
     if (paint.colors) for (const v of COLOR_VARS) if (isTokenValue(v, paint.colors[v])) root.style.setProperty(`--${v}`, paint.colors[v]);
+    if (paint.glass) for (const v of GLASS_VARS) root.style.setProperty(`--${v}`, paint.glass[v]);
     // The browser's toolbar colour: per scheme for "match device", the theme's own chrome otherwise.
     for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
       const scheme = meta.media.includes("dark") ? "dark" : "light";

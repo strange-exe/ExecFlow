@@ -3,6 +3,7 @@
 // First of all: a short link's key and a code link's code leave the address (src/ui/link-fragment.ts).
 import "./ui/link-fragment";
 import "./styles/app.css";
+import "./styles/lightbox.css";
 import { registerSW } from "virtual:pwa-register";
 import { state as pythonState, onState as onPythonState } from "./runner/python-runner";
 import { captureCallback } from "./sync/auth-callback";

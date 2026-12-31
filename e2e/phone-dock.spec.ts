@@ -238,7 +238,8 @@ test("the variables row is under the code in Code and at the top of Output; Run 
   await expect(steps).toBeVisible();
   // The chart's legend is folded behind Key (owner, 2026-11-19); opened, every item is clear of
   // Run, which floats over the board's foot.
-  const legend = page.locator("#chart-board .fc-legend li");
+  // (The "Box at your cursor" entry shows only while a box holds the cursor.)
+  const legend = page.locator("#chart-board .fc-legend li:not([hidden])");
   await expect(legend.first()).toBeHidden();
   await page.locator("#fc-key").click();
   await expect(legend.first()).toBeVisible();

@@ -327,8 +327,21 @@ test("C7: a second right-click on the open menu closes it at once and gives the 
   info.annotations.push({ type: "C7", description: `${info.project.name}: the head after the press aimed at the menu: ${await page.locator("#status-pos").textContent()}` });
 });
 
-/** The primary cursor's box (drawSelection draws it at the main range's head), read while the code has focus. */
-const caret = (page: Page) => box(page.locator(".cm-cursor-primary"));
+/**
+ * The primary cursor's box (drawSelection draws it at the main range's head), read while the code has
+ * focus, once it has settled: the cursor is redrawn in CodeMirror's next measure cycle after a
+ * selection, and a slow frame (Firefox) left it on the line before for a moment.
+ */
+async function caret(page: Page) {
+  let last = await box(page.locator(".cm-cursor-primary"));
+  for (let i = 0; i < 20; i++) {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const now = await box(page.locator(".cm-cursor-primary"));
+    if (now.x === last.x && now.y === last.y) return now;
+    last = now;
+  }
+  return last;
+}
 
 test("C8: Shift+F10 with a selection opens the menu at the head, with the keyboard hint; off-screen heads scroll in", async ({ page, browserName }) => {
   await fixture(page);

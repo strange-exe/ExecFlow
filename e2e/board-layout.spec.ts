@@ -242,9 +242,10 @@ test.describe("the output beside the code", () => {
     expect(await split.getAttribute("aria-valuemax")).toBe("320");
     await boardSplit(page).focus();
     await page.keyboard.press("Home");
-    // Workbench: 1440 - rail 48 - file list 224 - its 1 px splitter = 1167 for the boards; the chart
-    // at its least (320) and the 9 px gap leave the code board 838: 838 - 8 - 420 = 410 for the output.
-    await expect.poll(async () => Number(await split.getAttribute("aria-valuemax"))).toBe(410);
+    // The Lightbox: 1440 - the window's two 9 px margins - rail 48 - file list 224 - the 9 px gap after
+    // it = 1141 for the boards; the chart at its least (320) and the 9 px gap leave the code pane 812
+    // (no inner padding): 812 - 420 = 392 for the output.
+    await expect.poll(async () => Number(await split.getAttribute("aria-valuemax"))).toBe(392);
     const start = await value(page, split);
     await split.focus();
     await page.keyboard.press("ArrowLeft");

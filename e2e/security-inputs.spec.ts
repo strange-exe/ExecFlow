@@ -213,11 +213,16 @@ test("theme files: a markup name is cleaned, unknown keys and CSS values are ref
   await load(escaped);
   await expect(message).toHaveAttribute("data-tone", "error");
   // Only colours reach the page's inline style: #rrggbb, or #rrggbbaa for the four translucent band
-  // tokens of contract v2 (src/theme/contrast.ts isTokenValue), and pixel sizes.
+  // tokens of contract v2 (src/theme/contrast.ts isTokenValue), and pixel sizes. The glass's two
+  // strengths are the app's own numbers (src/theme/glass.ts glassFor), never the file's: 0 to 1.
   const inline = await page.evaluate(() => [...document.documentElement.style].map((p) => [p, document.documentElement.style.getPropertyValue(p)] as const));
   expect(inline.length, "the loaded theme's colours are inline").toBeGreaterThan(0);
   for (const [prop, v] of inline) {
     const band = ["--active-line", "--error-band", "--selection", "--list-selected"].includes(prop);
+    if (prop === "--glass-a" || prop === "--glass-a2") {
+      expect(v, prop).toMatch(/^(0(\.\d{1,2})?|1)$/);
+      continue;
+    }
     expect(v, prop).toMatch(band ? /^#[0-9a-f]{6}([0-9a-f]{2})?$/i : /^#[0-9a-f]{6}$|^\d+px$/i);
   }
   await expectInert(page, dialogs);

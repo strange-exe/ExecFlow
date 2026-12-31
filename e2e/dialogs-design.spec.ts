@@ -326,10 +326,11 @@ for (const scheme of ["light", "dark"] as const) {
 
     // Chrome text on its own line heights. The command field is tier 2 (--fs-2 / --lh-2: 13 / 18 px);
     // the sidebar's "Files" heading is the Workbench side head from 1100 px (2026-11-18, the mock's
-    // .side-head): Geist Mono 12 / 16 px at 500, like the status bar's facts.
+    // .side-head): 12 / 16 px at 500.
     const files = page.locator(".sidebar-head > .region-title");
     expect(await files.evaluate((e) => `${getComputedStyle(e).fontSize} / ${getComputedStyle(e).lineHeight} ${getComputedStyle(e).fontWeight}`)).toBe("12px / 16px 500");
-    expect(await files.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/Geist Mono/);
+    // The Lightbox (2026-12-31): an interface word, in the interface font, at the same size.
+    expect(await files.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/^"?Archivo"?,/);
     expect(await page.locator("#palette-button").evaluate((e) => getComputedStyle(e).lineHeight)).toBe("18px");
   });
 }

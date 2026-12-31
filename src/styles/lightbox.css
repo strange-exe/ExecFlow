@@ -1,0 +1,200 @@
+/* The editor in "A. Lightbox" (the owner's pick 2026-12-31, after two rounds of previews in
+   .redesign/: the About page's ambient glass carried into the workbench). Two static lights sit
+   behind the page, mixed from the theme's own action and focus colours; the panes (files, code and
+   output, chart) are the theme's --surface as glass over them, and the bars (top bar, status bar,
+   the phone's dock) are a more opaque glass. Interface text is Archivo, as on About; code, file
+   names, keys and changing numbers stay in Geist Mono; the wordmark's "Flow" keeps TASA Orbiter.
+
+   The glass's strength is per theme (src/theme/glass.ts): every pair that passes on the theme's
+   solid surface passes on its glass, over the ground and over both lights, or the glass is made
+   more opaque until it does (one built-in theme goes fully solid). tokens.css carries the own
+   palettes' values, applyTheme and theme-boot.js a palette theme's.
+
+   Layered over app.css (imported after it, main.ts), which keeps the layout, the sizes and every
+   state; this file changes grounds, edges, corners and the gaps between panes. With reduced
+   transparency asked for, every pane and bar is solid: the theme's own surface, as before.
+   Nothing here animates.
+
+   No backdrop-filter on the panes and bars: nothing ever passes behind them but the two lights,
+   which are soft already, so a blur changed nothing to see; it cost every frame (WebKit drew at
+   about 7 frames a second without a GPU), and its saturate() painted lights other than the ones
+   glass.ts checks. Only the phone's drawer, which slides over the code, blurs what it covers. Its tokens (glass, lift, gaps and
+  corners) are in tokens.css, with the rest of the contract. */
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  --font-ui: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+/* Signal light's console from 900 to 1099 px is a dark card inside a light page, on its own
+   palette (tokens.css): its colours are checked on its own dark ground, so that ground stays solid.
+   Elsewhere its console is light and sits on the pane's glass like any other. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  :root[data-palette="signal"]:not([data-theme="dark"]) .workbench .center > .panel { background-color: var(--terminal-bg); }
+}
+
+/* ------------------------------------------------------------------ the ground and its two lights */
+/* Fixed behind everything (painted over the canvas, under the page), drawn once: static, so typing,
+   scrolling and running never repaint them. The editor page only: the lights are the workbench's. */
+body:has(> .workbench) { background: var(--bg); }
+body:has(> .workbench)::before,
+body:has(> .workbench)::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+/* Light A (the action colour) under the chart's side, lower right. */
+body:has(> .workbench)::before {
+  right: -14vw;
+  bottom: -24vh;
+  width: 84vw;
+  height: 96vh;
+  background: radial-gradient(var(--light-a) 25%, transparent 71%);
+}
+/* Light B (the focus colour), a lamp at the upper left. */
+body:has(> .workbench)::after {
+  left: -16vw;
+  top: -26vh;
+  width: 62vw;
+  height: 74vh;
+  background: radial-gradient(var(--light-b) 21%, transparent 71%);
+}
+.workbench, .workbench[data-state="loading"] { background: transparent; }
+
+/* The glass itself, as two looks: the panes, and the bars (more opaque). */
+.workbench :is(.rail, .sidebar, .chart-board),
+.workbench .center::before { background: var(--glass-1); }
+.workbench > :is(.topbar, .statusbar), .workbench .view-bar { background: var(--glass-2); }
+
+/* Inside a pane nothing paints its own ground: the code, the console, the chart and the file list
+   sit on the pane's glass (glass.ts checks their colours there). Raised things (menus, chips,
+   fields, notices, the chart's boxes) keep their solid fills. */
+.workbench :is(.main, .work, .center, .editor-area, .editor-head, .editor-empty, .center > .panel, .panel-bar, .panel-actions, .runlog, .problems-view, .stdin-box, .pack-offer, .run-strip, .run-strip > .run-vars, .panel > .run-vars),
+.workbench .center > .panel :is(.checks-view, .checks-bar),
+.workbench .chart-board :is(.fc-view, .fc-toolbar, .fc-legend, .fc-steps),
+.workbench .center > .splitter.board-split {
+  background-color: transparent;
+}
+.workbench .chart-board .fc-stage { background-color: transparent; }
+.workbench .editor-panel .cm-editor,
+.workbench .editor-panel .cm-gutters { background-color: transparent; }
+.workbench .run-header { background: transparent; }
+/* The stepped-back Run (after a failure) is an outline: on glass it gets an opaque ground, as the
+   phone's floating Run does (app.css), so it still outweighs the head's Capture: a step off the
+   glass, darker in light (the page's ground), lighter in dark (the raised surface). */
+@media (min-width: 900px) {
+  .workbench[data-last-run="failed"] .run-strip > .btn.run:not([data-running="true"]):not(:hover) { background-color: var(--bg); }
+  :root[data-theme="dark"] .workbench[data-last-run="failed"] .run-strip > .btn.run:not([data-running="true"]):not(:hover) { background-color: var(--surface-raised); }
+}
+/* The open tab and the chosen row: lifted half way to the surface. */
+.workbench .tab[data-active="true"] { background: var(--glass-lift); }
+.workbench .run-var { background: var(--glass-lift); }
+
+/* ------------------------------------------------------------------ 900 px and wider: floating panes */
+@media (min-width: 900px) {
+  /* The window is the ground: the top bar, the panes and the status bar float on it, a gap apart. */
+  /* Gaps by margin, not row-gap: a hidden status bar (under 1100 px) leaves an empty track, and a
+     row-gap would still put a gap round it. */
+  .workbench { padding: var(--pane-gap); grid-template-rows: calc(var(--h-topbar) + var(--pane-gap)) minmax(0, 1fr) auto auto; }
+  .workbench > .topbar {
+    margin-bottom: var(--pane-gap);
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--r-bar);
+    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-2);
+  }
+  /* The rail and the file list are one pane (no seam between them but a hairline), then a gap: the
+     splitter's column, which keeps its drag target. */
+  .main { grid-template-columns: var(--rail-w) var(--sidebar-w, 224px) var(--pane-gap) minmax(0, 1fr); }
+  .workbench[data-sidebar="hidden"] .main { grid-template-columns: var(--rail-w) 0 var(--pane-gap) minmax(0, 1fr); }
+  .workbench[data-sidebar="hidden"] .main > .splitter { display: block; pointer-events: none; }
+  .main > .rail {
+    border: 1px solid var(--glass-edge);
+    border-right: 0;
+    border-radius: var(--r-pane) 0 0 var(--r-pane);
+    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-1);
+  }
+  .main > .sidebar {
+    border: 1px solid var(--glass-edge);
+    border-left: 0;
+    border-radius: 0 var(--r-pane) var(--r-pane) 0;
+    box-shadow: inset 0 1px 0 var(--glass-top), inset 1px 0 0 var(--glass-edge), var(--lift-1);
+    overflow: clip;
+  }
+  .workbench[data-sidebar="hidden"] .main > .rail { border-right: 1px solid var(--glass-edge); border-radius: var(--r-pane); }
+  /* At rest the gap shows the ground; hover, drag and focus still draw the splitter (app.css). */
+  .main > .splitter:not(:hover, [data-dragging], :focus-visible) { background: transparent; }
+  .main, .work { background: transparent; }
+
+  /* The code and its console are one pane, drawn once behind them (the .center::before app.css
+     already places over their area), so scrolling the code never redraws the glass. */
+  .center { padding: 0; }
+  .center::before {
+    content: "";
+    grid-row: 1 / -1;
+    grid-column: 1 / -1;
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--r-pane);
+    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-1);
+    pointer-events: none;
+  }
+  /* The pane's contents over its glass (positioned, no z-index: their order stays the DOM's). */
+  .center > :is(.editor-area, .panel, .splitter) { position: relative; }
+  .editor-area, .center > .panel { border: 0; border-radius: 0; }
+  .center > .panel { border-radius: 0 0 var(--r-pane) var(--r-pane); }
+  .editor-area > .banner, .editor-head { border-radius: var(--r-pane) var(--r-pane) 0 0; }
+  .workbench[data-files="none"] :is(.editor-area, .editor-panel, .editor-empty) { border-radius: var(--r-pane); }
+  .workbench[data-files="none"] .center > .panel { border-radius: 0 0 var(--r-pane) var(--r-pane); }
+  /* The open tab's lift keeps inside the pane's corner. */
+  .tabs > .tab:first-child { border-top-left-radius: calc(var(--r-pane) - 1px); }
+}
+
+/* ------------------------------------------------------------------ 1100 px and wider: the chart is a pane of its own */
+@media (min-width: 1100px) {
+  .center, .editor-area, .center > .panel { background: transparent; }
+  .workbench > .topbar { box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-2); }
+  .workbench[data-open="true"] .chart-board {
+    background: var(--glass-1);
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--r-pane);
+    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-1);
+  }
+  .chart-board .fc-toolbar { border-radius: var(--r-pane) var(--r-pane) 0 0; }
+  /* The board splitter is the gap between the two panes: the ground shows; its grip stays. */
+  .center > .splitter.board-split { box-shadow: none; }
+  .workbench > .statusbar {
+    margin-top: var(--pane-gap);
+    border: 1px solid var(--glass-edge);
+    border-radius: var(--r-bar);
+    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-2);
+  }
+  /* The status bar's words are interface text (the position stays in mono, tabular). */
+  .workbench > .statusbar { font-family: var(--font-ui); }
+  .workbench > .statusbar > #status-pos { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+  /* The Files heading and the workspace's owner: interface words, not code. */
+  .sidebar-head > .region-title, .sidebar-foot .ws-owner { font-family: var(--font-ui); }
+}
+
+/* ------------------------------------------------------------------ phones: glass bars, the board on the lights */
+/* Below 900 px the geometry stays app.css's (edge to edge: every pixel of a phone's width goes to
+   code); the bars and the drawer are glass over the lights, the board shows the ground's light
+   through its own glass. */
+@media (max-width: 899px) {
+  .center::before { content: none; }
+  /* As specific as the "nothing paints its own ground" rule above (its :is() counts as its most
+     specific part, .center > .panel), and later: otherwise the code sits on the bare lights. */
+  .workbench .work > .center { background-color: var(--glass-1); }
+  .center > .panel, .panel, .panel[data-collapsed="true"] { background: transparent; }
+  .workbench .center .run-strip { background-color: var(--glass-2); }
+  .center[data-view="flowchart"]:not([data-dock="all"]) > .chart-board { background: transparent; }
+  .workbench > .statusbar { background: var(--glass-2); }
+  /* The drawer slides over the code: the bars' glass, more opaque, and the one blur (see the top). */
+  .workbench .sidebar { background: var(--glass-2); -webkit-backdrop-filter: var(--glass-blur-2); backdrop-filter: var(--glass-blur-2); }
+}

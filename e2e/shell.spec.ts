@@ -50,13 +50,15 @@ test.describe("desktop", () => {
   test("the rail and the sidebar run from the top bar to the window's foot: the rail's actions, then the workspace, the tree, and a foot with sync and About", async ({ page }) => {
     await withFiles(page);
     // Workbench (2026-11-18): from 900 px the top bar spans the window, the rail and sidebar under it.
+    // The Lightbox (2026-12-31): they float, a 9 px gap from the window's edge and from each other.
+    const G = 9;
     const topH = Math.round((await box(page, ".topbar")).height);
     const rail = await box(page, ".rail");
-    expect(Math.round(rail.y), "the rail starts under the top bar").toBe(topH);
-    expect(Math.round(rail.y + rail.height), "the rail ends at the window's foot").toBe(H);
+    expect(Math.round(rail.y), "the rail starts a gap under the top bar").toBe(G + topH + G);
+    expect(Math.round(rail.y + rail.height), "the rail ends a gap over the window's foot").toBe(H - G);
     const side = await box(page, "#sidebar");
-    expect(Math.round(side.y), "the sidebar starts under the top bar").toBe(topH);
-    expect(Math.round(side.y + side.height), "and ends at its foot").toBe(H);
+    expect(Math.round(side.y), "the sidebar starts under the top bar").toBe(G + topH + G);
+    expect(Math.round(side.y + side.height), "and ends with the rail").toBe(H - G);
     expect(side.x, "the sidebar is right of the rail").toBeGreaterThanOrEqual(rail.x + rail.width - 1);
     const sidebar = page.locator("#sidebar");
     // The workspace at the top: its name, and where it lives.
@@ -76,7 +78,7 @@ test.describe("desktop", () => {
     await expect(sidebar.locator(".sidebar-foot #sync-status")).toBeVisible();
     await expect(sidebar.locator(".sidebar-foot a#about-link[href='/about']")).toBeVisible();
     const foot = await box(page, ".sidebar-foot");
-    expect(Math.round(foot.y + foot.height)).toBe(H);
+    expect(Math.round(foot.y + foot.height), "inside the pane's 1 px edge").toBe(H - G - 1);
     // The tree sits between the Files heading and the foot.
     const tree = await box(page, ".tree-host");
     expect(tree.y).toBeGreaterThan((await box(page, ".sidebar-head")).y);
@@ -87,9 +89,9 @@ test.describe("desktop", () => {
     await withFiles(page);
     const top = await box(page, ".topbar");
     // Workbench (2026-11-18): from 900 px the top bar is the window's first row, over the rail too,
-    // the app's mark and wordmark first.
-    expect(Math.round(top.x), "the top bar starts at the window's edge").toBe(0);
-    expect(Math.round(top.width), "and spans it").toBe(1000);
+    // the app's mark and wordmark first. The Lightbox (2026-12-31): it floats 9 px in from the edges.
+    expect(Math.round(top.x), "the top bar starts a gap in from the window's edge").toBe(9);
+    expect(Math.round(top.width), "and spans it").toBe(1000 - 2 * 9);
     expect((await box(page, ".topbar svg.brand-mark")).x).toBeLessThan((await box(page, ".topbar .crumb")).x);
     expect(Math.round(top.height), "56 px tall").toBe(56);
     await expect(page.locator(".topbar .crumb")).toHaveText(/^Workspace\s*\/\s*main\.c$/);
