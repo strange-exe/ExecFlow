@@ -43,6 +43,24 @@ async function printedArgv(page: Page): Promise<string[]> {
   return JSON.parse(line) as string[];
 }
 
+/** The open file each workspace record keeps (ui.activePath, read from IndexedDB). */
+function storedActive(page: Page): Promise<(string | null)[]> {
+  return page.evaluate(async () => {
+    const db: IDBDatabase = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("codeeditor");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const all: { ui?: { activePath?: string | null } }[] = await new Promise((resolve, reject) => {
+      const q = db.transaction("workspaces").objectStore("workspaces").getAll();
+      q.onsuccess = () => resolve(q.result);
+      q.onerror = () => reject(q.error);
+    });
+    db.close();
+    return all.map((w) => w.ui?.activePath ?? null);
+  });
+}
+
 /** The per-file Arguments texts as stored (the workspace records' ui.args, read from IndexedDB). */
 function storedArgs(page: Page): Promise<Record<string, string>> {
   return page.evaluate(async () => {
@@ -282,7 +300,9 @@ test("the arguments belong to their file: switching shows each file's own, and t
   await openFromTree(page, "a.py");
   await expect(row(page)).toBeVisible();
 
-  // A reload brings them back (kept with the workspace's UI state).
+  // A reload brings them back (kept with the workspace's UI state). The open file is written a moment
+  // after the switch, so the reload waits for it (CI run 52999001450, webkit: reloaded on notes.txt).
+  await expect.poll(() => storedActive(page), { message: "a.py is stored as the open file" }).toContain("a.py");
   await reloadApp(page);
   await openBox(page);
   await expect(page.locator("#args-row label")).toHaveText("Arguments for a.py");
