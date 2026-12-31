@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { minify as terser } from "terser";
+import { minifyHtml } from "./src/build/minify-html.ts";
 import { FLOWCHART_DIR, PACK_FILES } from "./src/flowchart/pack.ts";
 import { cacheOnlyTheFile, neverStore } from "./src/about/sw-cache-guard.ts";
 import { PYTHON_CACHE, RUNTIME_FILES } from "./src/runner/python-runtime.ts";
@@ -296,6 +298,7 @@ const LICENSE_EXTRAS: { name: string; file: string }[] = [
   { name: "tree-sitter-python 0.25.0 (its .wasm, served from /flowchart/)", file: "licenses/tree-sitter-python-0.25.0-LICENSE.txt" },
   { name: "web-tree-sitter 0.27.1 (its .wasm, served from /flowchart/)", file: "node_modules/web-tree-sitter/LICENSE" },
   { name: "TASA Orbiter (@fontsource-variable/tasa-orbiter), the interface font", file: "node_modules/@fontsource-variable/tasa-orbiter/LICENSE" },
+  { name: "Archivo (@fontsource-variable/archivo), the About page's text font", file: "node_modules/@fontsource-variable/archivo/LICENSE" },
   { name: "Geist Mono 1.8.2 (Vercel's release, cut to Latin), the code font", file: "licenses/geist-mono-1.8.2-OFL.txt" },
   // sw.js and workbox-<hash>.js are built by vite-plugin-pwa from these Workbox packages (one licence).
   { name: "Workbox: workbox-core, -precaching, -routing, -strategies, -expiration, -cacheable-response (the service worker)", file: "node_modules/workbox-core/LICENSE" },
@@ -460,6 +463,51 @@ function movePage(): Plugin {
   };
 }
 
+/**
+ * Ships the pages and our own classic scripts minified and hashed, like the bundle (the owner's
+ * rule, 2026-12-31; e2e/build-output.spec.ts checks the result). The boot scripts (public/, so the
+ * dev server serves them as written) go out minified as assets/b/<hash>.js, a folder of their own:
+ * the tests that hold the app's scripts back match assets/*.js and must leave them running. Every
+ * page then points at them and is minified last, after the licences fill and move.html
+ * (src/build/minify-html.ts says what it changes and what it never touches). The copies public/
+ * puts in the output are removed before the service worker's precache list (closeBundle) is made.
+ */
+const BOOT_SCRIPTS = ["theme-boot.js", "about-boot.js"];
+function minifyOutput(): Plugin {
+  return {
+    name: "code-editor:minify-output",
+    apply: "build",
+    enforce: "post",
+    generateBundle: {
+      order: "post",
+      async handler(_options, bundle) {
+        const hashed = new Map<string, string>();
+        for (const name of BOOT_SCRIPTS) {
+          const { code } = await terser(readFileSync(resolve("public", name), "utf8"), { module: false, toplevel: false, format: { comments: false } });
+          if (!code) throw new Error(`minify-output: ${name} minified to nothing.`);
+          const fileName = `assets/b/${createHash("sha256").update(code).digest("base64url").slice(0, 8)}.js`;
+          this.emitFile({ type: "asset", fileName, source: code });
+          hashed.set(name, `/${fileName}`);
+        }
+        for (const file of Object.values(bundle)) {
+          if (file.type !== "asset" || !file.fileName.endsWith(".html")) continue;
+          let html = String(file.source);
+          for (const [name, url] of hashed) html = html.replaceAll(`src="${name}"`, `src="${url}"`).replaceAll(`src="/${name}"`, `src="${url}"`);
+          if (/-boot\.js"/.test(html)) throw new Error(`minify-output: ${file.fileName} points at a boot script by a name this plugin doesn't know.`);
+          file.source = minifyHtml(html);
+        }
+      },
+    },
+    writeBundle: {
+      order: "post",
+      handler(options) {
+        if (!options.dir) throw new Error("minify-output: the build has no output folder.");
+        for (const name of BOOT_SCRIPTS) rmSync(resolve(options.dir, name), { force: true });
+      },
+    },
+  };
+}
+
 /** `vite preview` sends the same security headers as Cloudflare, per path (cache rules left out). */
 function previewHeaders(): Plugin {
   return {
@@ -551,6 +599,7 @@ export default defineConfig(({ mode }) => ({
     thirdPartyLicenses(),
     guidePages(),
     movePage(),
+    minifyOutput(),
     previewHeaders(),
     site(),
     VitePWA({

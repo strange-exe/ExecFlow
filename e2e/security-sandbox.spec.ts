@@ -29,16 +29,17 @@ function servedPaths(): string[] {
     "/",
     "/index.html",
     "/sw.js",
-    "/theme-boot.js",
     "/manifest.webmanifest",
     "/icons/mark-v2.svg",
     "/some/deep/route",
     "/auth-callback",
     "/sitemap.xml",
     "/robots.txt",
-    // Files only: a folder's address (/assets/w) is no file, so it is the 404 page.
-    ...list("assets").filter((f) => f !== "w").map((f) => `/assets/${f}`),
+    // Files only: a folder's address (/assets/w) is no file, so it is the 404 page. The boot
+    // scripts (assets/b) are hashed, minified copies of public/theme-boot.js and about-boot.js.
+    ...list("assets").filter((f) => f !== "w" && f !== "b").map((f) => `/assets/${f}`),
     ...list("assets/w").map((f) => `/assets/w/${f}`),
+    ...list("assets/b").map((f) => `/assets/b/${f}`),
     `/pyodide/${pyDir}/pyodide.mjs`,
     `/pyodide/${pyDir}/pyodide-lock.json`,
     `/clang/${clangDir}/manifest.json`,

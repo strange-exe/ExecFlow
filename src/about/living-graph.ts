@@ -240,6 +240,13 @@ export function springStep(o: Spring, seconds: number): boolean {
   return done;
 }
 
+/**
+ * Whether an arrow-key nudge has been drawn far enough to be seen: a third of the way to its
+ * target (or it is aimed home anyway). The node goes home only after, so a quick tap on a slow page,
+ * where one frame outlasts the wait, still shows (measured 2026-12-31 in a busy WebKit).
+ */
+export const nudgeShown = (o: Spring): boolean => Math.hypot(o.x, o.y) >= Math.hypot(o.tx, o.ty) / 3;
+
 const KIND_WORD: Readonly<Record<Kind, string>> = { term: "", proc: "Step", loop: "Loop", dec: "Decision", io: "Output" };
 
 /**

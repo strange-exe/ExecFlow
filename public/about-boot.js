@@ -6,7 +6,7 @@
   var root = document.documentElement, saved = null;
   try { saved = localStorage.getItem("codeeditor:about-scheme"); } catch (e) {}
   if (saved === "light" || saved === "dark") root.dataset.theme = saved;
-  var ground = { light: "#f4f4f6", dark: "#0c0c0e" }[root.dataset.theme === "dark" ? "dark" : "light"];
+  var ground = { light: "#f4f5fa", dark: "#0b0c11" }[root.dataset.theme === "dark" ? "dark" : "light"];
   var metas = document.querySelectorAll('meta[name="theme-color"]');
   for (var i = 0; i < metas.length; i++) metas[i].setAttribute("content", ground);
 })();

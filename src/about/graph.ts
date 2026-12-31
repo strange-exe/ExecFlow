@@ -24,6 +24,7 @@ import {
   readout,
   runLabel,
   springStep,
+  nudgeShown,
   stepFor,
   tabFor,
   type EdgeId,
@@ -443,14 +444,26 @@ export function makeGraph(svg: SVGSVGElement, cfg: GraphConfig) {
       off[id].tx = c.x;
       off[id].ty = c.y;
       springTo(id);
-      clearTimeout(keyHome);
-      keyHome = window.setTimeout(() => goHome(id), 650);
+      homeAfter(650);
     });
     g.addEventListener("keyup", (ev) => {
       if (!ev.key.startsWith("Arrow")) return;
-      clearTimeout(keyHome);
-      keyHome = window.setTimeout(() => goHome(id), 220);
+      homeAfter(220);
     });
+    /**
+     * Home after `ms`, but never before the nudge has been drawn (nudgeShown): on a slow device a
+     * frame can outlast the wait, and a quick tap then moved nothing at all. Waits at most two
+     * seconds (a hidden tab draws no frames).
+     */
+    function homeAfter(ms: number): void {
+      clearTimeout(keyHome);
+      const giveUp = performance.now() + 2000;
+      const check = () => {
+        if (nudgeShown(off[id]) || performance.now() > giveUp) goHome(id);
+        else keyHome = window.setTimeout(check, 50);
+      };
+      keyHome = window.setTimeout(check, ms);
+    }
     g.addEventListener("click", () => cfg.onActivate?.(id));
   }
 

@@ -1,6 +1,8 @@
-/* The About page (about.html) in Living Graph (redesign 9, the owner's pick 2026-11-17, "Electric
-   Blue"; reference page .claude/design/redesign9/c/final.html, tokens and type in about-tokens.css).
-   Reading order: 1. the headline, 2. the stage (code folding into its flowchart, then running),
+/* The About page (about.html) in ambient glass (the owner's pick 2026-12-30, option D: the stencil
+   stage with blue and pink lights; reference page .claude/design/about-glass/d.html), on the Living
+   Graph structure (redesign 9, 2026-11-17); tokens and type in about-tokens.css. Two static lights
+   sit behind the page, and two glass levels sit on them: the stage and feature cards (.lg-glass) and
+   anything floating over those (.lg-glass-float), each with a solid fallback. Reading order: 1. the headline, 2. the stage (code folding into its flowchart, then running),
    3. Open the editor, 4. the features graph, 5. the sections, 6. What's new. One blue action per
    view; pink only for "where the program is now" and focus. Motion: entrances ease out, exits ease
    in, interface motion springs; only transform, opacity, stroke-dashoffset and colour animate, and
@@ -101,6 +103,80 @@ body.about {
 }
 .lg-spacer {
   flex: 1;
+}
+
+/* ---------------------------------------------------------------- ambient light and glass
+   (the owner's pick 2026-12-30, "B with C's colours"). The scene is edge to edge: a fixed layer of
+   two soft lights behind everything, the blue one low on the right under the stage (a lightbox under
+   a flowchart stencil), the pink one a lamp at the upper left. It never moves. Over it, at most two
+   glass levels: the panel (the stage, the feature cards) and the floating level (the run controls),
+   more opaque and more blurred. With reduced transparency, or no backdrop-filter, both are solid. */
+.lg-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--lg-ground);
+}
+/* Each light is a radial gradient that fades out on its own, never a blurred shape: a filter: blur()
+   on a viewport-sized layer cost WebKit about 270 ms a frame while the stage ran (measured
+   2026-12-31), which starved the stage's own animation. */
+.lg-ambient::before,
+.lg-ambient::after {
+  content: "";
+  position: absolute;
+}
+.lg-ambient::before {
+  width: 110vmax;
+  height: 70vmax;
+  left: 10vw;
+  bottom: -28vmax;
+  background-image: radial-gradient(closest-side, var(--lg-light-a) 35%, transparent 100%);
+  opacity: 0.9;
+}
+.lg-ambient::after {
+  width: 62vmax;
+  height: 56vmax;
+  left: -22vmax;
+  top: -24vmax;
+  background-image: radial-gradient(closest-side, var(--lg-light-b) 30%, transparent 100%);
+  opacity: 0.75;
+}
+.lg-glass {
+  background: var(--lg-glass-1-fill);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--lg-glass-edge);
+  box-shadow: inset 0 1px 0 var(--lg-glass-top), var(--lg-lift-1);
+}
+.lg-glass-float {
+  background: var(--lg-glass-2-fill);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
+  border: 1px solid var(--lg-glass-edge);
+  box-shadow: inset 0 1px 0 var(--lg-glass-top), var(--lg-lift-2);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .lg-glass {
+    background: var(--lg-surface);
+  }
+  .lg-glass-float {
+    background: var(--lg-surface-2);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lg-glass,
+  .lg-glass-float {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .lg-glass {
+    background: var(--lg-surface);
+  }
+  .lg-glass-float {
+    background: var(--lg-surface-2);
+  }
 }
 
 /* ---------------------------------------------------------------- header */
@@ -226,6 +302,10 @@ body.about {
 }
 
 /* ---------------------------------------------------------------- hero */
+/* The headline and copy on the left, the stage (a translucent flowchart stencil, lit from below) on
+   the right, so the whole demo, Run included, is in the first view of a laptop (the owner's choice
+   2026-12-30, "Headline beside stage", over the mock's full-width headline). Type scale 1.333 from
+   16 px: 21, 28, 38, then the headline. */
 .about-hero {
   display: grid;
   grid-template-columns: minmax(0, 0.74fr) minmax(0, 1.26fr);
@@ -237,15 +317,16 @@ body.about {
 }
 .lg-hero-copy {
   grid-area: copy;
-  padding-top: 36px;
+  padding-top: 8px;
 }
 .about h1 {
   max-width: 10em;
   margin: 0 0 28px;
-  font-size: 56px;
-  font-weight: 600;
-  line-height: 1.04;
-  letter-spacing: -0.04em;
+  font-size: clamp(44px, 4.4vw, 58px);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
 }
 .about h1:focus {
   outline: none;
@@ -315,14 +396,42 @@ body.about {
 }
 
 /* ---------------------------------------------------------------- the stage */
+/* The stage is the stencil: one translucent sheet (.lg-glass in about.html) with a ruler along its
+   top edge and a finger hole in the corner, like the plastic flowchart templates students draw with.
+   Both marks are drawn here, out of the way of every control. */
 .lg-stage {
   grid-area: stage;
   position: relative;
   min-width: 0;
-  border: 1px solid var(--lg-hair-strong);
-  border-radius: var(--r-board);
-  background: var(--lg-surface);
-  box-shadow: inset 0 1px 0 var(--lg-edge-hi), 0 30px 60px -30px var(--lg-shade);
+  padding-top: 18px;
+  border-radius: 28px;
+}
+.lg-stage::before {
+  content: "";
+  position: absolute;
+  left: 28px;
+  right: 64px;
+  top: 0;
+  height: 13px;
+  background-image:
+    repeating-linear-gradient(90deg, var(--lg-node-edge) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--lg-node-edge) 0 1px, transparent 1px 40px);
+  background-size: 100% 7px, 100% 13px;
+  background-repeat: no-repeat;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.lg-stage::after {
+  content: "";
+  position: absolute;
+  right: 22px;
+  top: 6px;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--lg-node-edge);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lg-ground) 45%, transparent);
+  pointer-events: none;
 }
 .lg-switcher {
   display: flex;
@@ -553,7 +662,6 @@ body.about {
   position: relative;
   min-width: 0;
   border-radius: 0 var(--r-board) 0 0;
-  background-color: var(--lg-pane);
   background-image: radial-gradient(var(--lg-dot) 1px, transparent 1.2px);
   background-size: 18px 18px;
   background-position: 9px 9px;
@@ -833,12 +941,13 @@ body.about {
   margin-bottom: 56px;
 }
 .about h2 {
-  max-width: 13em;
+  max-width: 16em;
   margin: 0;
-  font-size: 42px;
-  font-weight: 600;
-  line-height: 1.08;
+  font-size: clamp(30px, 3.4vw, 38px);
+  font-weight: 800;
+  line-height: 1.05;
   letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 .lg-sec-head p {
   max-width: 32em;
@@ -846,17 +955,10 @@ body.about {
   font-size: 18px;
   color: var(--lg-muted);
 }
-.lg-sec-num {
-  display: block;
-  margin-bottom: 14px;
-  font-family: var(--lg-mono);
-  font-size: 13px;
-  color: var(--lg-muted);
-}
 .about h3 {
   margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -905,10 +1007,7 @@ body.about {
   gap: 20px;
   align-items: start;
   padding: 24px 24px 22px;
-  border: 1px solid var(--lg-hair-strong);
   border-radius: var(--r-dialog);
-  background: var(--lg-surface);
-  box-shadow: inset 0 1px 0 var(--lg-edge-hi);
 }
 .lg-fnode::before {
   content: "";

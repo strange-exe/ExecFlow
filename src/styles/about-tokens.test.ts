@@ -78,6 +78,70 @@ describe.each(Object.entries(MODES))("%s", (_mode, t) => {
   });
 });
 
+// Ambient glass (the owner's pick 2026-12-30, "B with C's colours"): two soft lights sit behind the
+// page, and the stage and cards are translucent layers over them. Text on glass is checked over the
+// worst place it can sit: each light at full strength, and the bare ground. Opacities live beside the
+// hex tokens as --lg-glass-1-a and --lg-glass-2-a.
+function alpha(head: string, name: string): number {
+  const start = css.indexOf(head);
+  const text = css.slice(start, css.indexOf("}", start));
+  const m = text.match(new RegExp(`${name}\\s*:\\s*([0-9.]+)\\s*;`));
+  expect(m, `${head} ${name}`).not.toBeNull();
+  return Number(m![1]);
+}
+const HEADS = { light: ":root {", dark: ':root[data-theme="dark"] {' };
+
+// [what, foreground token, ratio needed]: everything painted straight on the panel glass.
+const ON_GLASS: [string, string, Need][] = [
+  ["text on the glass", "--lg-text", 4.5],
+  ["muted text on the glass", "--lg-muted", 4.5],
+  ["accent text on the glass", "--lg-pulse-ink", 4.5],
+  ["keywords on the glass", "--lg-active", 4.5],
+  ["a taken edge on the glass", "--lg-flow", 3],
+  ["an untaken dashed edge on the glass", "--lg-edge-idle", 3],
+  ["a node or control outline on the glass", "--lg-node-edge", 3],
+  ["the focus ring on the glass", "--lg-focus", 3],
+];
+
+describe.each(Object.entries(MODES))("%s, on ambient glass", (mode, t) => {
+  const head = HEADS[mode as keyof typeof HEADS];
+  const unders = ["--lg-ground", "--lg-light-a", "--lg-light-b"];
+
+  it("declares the lights and both glass levels", () => {
+    expect(["--lg-light-a", "--lg-light-b", "--lg-glass-1", "--lg-glass-2"].filter((n) => !t[n])).toEqual([]);
+    const [a1, a2] = [alpha(head, "--lg-glass-1-a"), alpha(head, "--lg-glass-2-a")];
+    expect(a1).toBeGreaterThan(0);
+    expect(a2, "the floating level is more opaque than the panel").toBeGreaterThan(a1);
+    expect(a2).toBeLessThanOrEqual(1);
+  });
+
+  it.each(ON_GLASS)("%s: %s, at least %s:1 over the ground and both lights", (_what, fg, need) => {
+    const a1 = alpha(head, "--lg-glass-1-a");
+    for (const under of unders) {
+      const glass = over(t[under], t["--lg-glass-1"], a1);
+      expect(contrast(t[fg], glass), `${fg} on glass over ${under}`).toBeGreaterThanOrEqual(need);
+    }
+  });
+
+  it.each(ON_GLASS)("%s: %s on the floating glass too", (_what, fg, need) => {
+    const a2 = alpha(head, "--lg-glass-2-a");
+    for (const under of unders) {
+      expect(contrast(t[fg], over(t[under], t["--lg-glass-2"], a2))).toBeGreaterThanOrEqual(need);
+    }
+  });
+
+  it.each([["text", "--lg-text", 4.5], ["muted text", "--lg-muted", 4.5], ["the headline's accent word", "--lg-pulse-ink", 4.5]] as const)(
+    "%s straight on each light (the hero copy sits on the lights): %s",
+    (_what, fg, need) => {
+      for (const under of unders) expect(contrast(t[fg], t[under]), under).toBeGreaterThanOrEqual(need);
+    },
+  );
+});
+
+it("the glass check can fail: muted grey on thin glass over a dark light is caught", () => {
+  expect(contrast("#55555f", over("#16296b", "#ffffff", 0.1))).toBeLessThan(4.5);
+});
+
 it("the check can fail: a light grey on white is caught", () => {
   expect(contrast("#aaaaaa", "#ffffff")).toBeLessThan(4.5);
 });

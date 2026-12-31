@@ -1,7 +1,7 @@
 // The About page's hero program (redesign 9, "Living Graph"): sum_evens in Python, C and C++, its
 // flowchart's nodes, and the trace of one run that drives every count and animation on the page.
 import { describe, expect, it } from "vitest";
-import { EDGES, LANGS, LANG_ORDER, LAST, NODES, OUTPUT, STATES, TRACE, describeNode, labelsOf, nodeOfLine, readout, runLabel, sourceOf, springStep, stepFor, tabFor } from "./living-graph";
+import { EDGES, LANGS, LANG_ORDER, LAST, NODES, OUTPUT, STATES, TRACE, describeNode, labelsOf, nodeOfLine, nudgeShown, readout, runLabel, sourceOf, springStep, stepFor, tabFor } from "./living-graph";
 import { labelInName } from "../core/label-in-name";
 
 const BS = String.fromCharCode(92);
@@ -186,6 +186,22 @@ describe("a nudged node's spring", () => {
     const o = nudged();
     expect(springStep(o, -0.01)).toBe(false);
     expect(o).toEqual(nudged());
+  });
+});
+
+describe("whether an arrow-key nudge has been seen (it goes home only after)", () => {
+  const at = (x: number, tx: number) => ({ x, y: 0, vx: 0, vy: 0, tx, ty: 0 });
+
+  it("not while no frame has moved it yet: a slow page must not send it home unseen", () => {
+    expect(nudgeShown(at(0, 9))).toBe(false);
+    expect(nudgeShown(at(2.9, 9))).toBe(false);
+  });
+
+  it("once it is a third of the way out, and when it is aimed home anyway", () => {
+    expect(nudgeShown(at(3, 9))).toBe(true);
+    expect(nudgeShown(at(9, 9))).toBe(true);
+    expect(nudgeShown(at(0, 0))).toBe(true);
+    expect(nudgeShown({ x: 0, y: -3, vx: 0, vy: 0, tx: 0, ty: -9 })).toBe(true);
   });
 });
 

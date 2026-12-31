@@ -6,16 +6,23 @@
    page's own toggle through about-boot.js). One blue action per view; pink only for "where the
    program is now" and for focus. */
 
-/* Self-hosted, Latin subset only, SIL Open Font License 1.1 (README credits, licenses.txt). Both are
-   variable files: one download each for every weight the page uses. TASA Orbiter
-   (@fontsource-variable/tasa-orbiter 5.3.0) for display and text; Geist Mono 1.8.2 (the same
-   file as the editor's, see tokens.css) for labels, navigation and code. */
+/* Ambient glass (the owner's pick 2026-12-30, "B with C's colours": the flowchart stencil on a
+   lightbox, in this palette; preview .claude/design/about-glass/d.html). Two soft lights behind the
+   page (--lg-light-a under the stage, --lg-light-b a lamp at the upper left) and two glass levels:
+   the panel (--lg-glass-1, the stage and cards) and the floating level (--lg-glass-2, bars and
+   controls), more opaque. about-tokens.test.ts checks text on glass over each light at full strength.
+
+   Self-hosted, Latin subset only, SIL Open Font License 1.1 (README credits, licenses.txt). Both are
+   variable files: one download each for every weight the page uses. Archivo
+   (@fontsource-variable/archivo 5.3.1) for display and text; Geist Mono 1.8.2 (the same file as the
+   editor's, see tokens.css) for labels, navigation and code. TASA Orbiter still loads for the
+   wordmark's "Flow", which stays as it is everywhere (tokens.css). */
 @font-face {
-  font-family: "TASA Orbiter";
+  font-family: "Archivo";
   font-style: normal;
   font-display: swap;
-  font-weight: 400 800;
-  src: url("@fontsource-variable/tasa-orbiter/files/tasa-orbiter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2") format("woff2");
 }
 @font-face {
   font-family: "Geist Mono";
@@ -26,13 +33,27 @@
 }
 
 :root {
-  --lg-sans: "TASA Orbiter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --lg-sans: "Archivo", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --lg-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   --lg-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --lg-ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
   --lg-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
 
-  --lg-ground: #f4f4f6;
+  --lg-ground: #f4f5fa;
+  --lg-light-a: #c7d6ff;
+  --lg-light-b: #f8d3e6;
+  --lg-glass-1: #ffffff;
+  --lg-glass-1-a: 0.62;
+  --lg-glass-2: #ffffff;
+  --lg-glass-2-a: 0.84;
+  /* The fills about.css paints, mixed from the colour and its alpha above (the contrast tests read
+     the pair). Declared once: on :root they pick up the dark block's colours too. */
+  --lg-glass-1-fill: color-mix(in srgb, var(--lg-glass-1) calc(var(--lg-glass-1-a) * 100%), transparent);
+  --lg-glass-2-fill: color-mix(in srgb, var(--lg-glass-2) calc(var(--lg-glass-2-a) * 100%), transparent);
+  --lg-glass-edge: rgb(17 20 33 / 0.1);
+  --lg-glass-top: rgb(255 255 255 / 0.95);
+  --lg-lift-1: 0 1px 3px rgb(20 30 80 / 0.06), 0 30px 60px -18px rgb(20 30 80 / 0.18);
+  --lg-lift-2: 0 1px 2px rgb(20 30 80 / 0.06), 0 12px 26px -8px rgb(20 30 80 / 0.16);
   --lg-surface: #ffffff;
   --lg-surface-2: #fafafb;
   --lg-surface-3: #e8e8ee;
@@ -67,7 +88,17 @@
 }
 
 :root[data-theme="dark"] {
-  --lg-ground: #0c0c0e;
+  --lg-ground: #0b0c11;
+  --lg-light-a: #16296b;
+  --lg-light-b: #45102f;
+  --lg-glass-1: #1a2040;
+  --lg-glass-1-a: 0.55;
+  --lg-glass-2: #171b29;
+  --lg-glass-2-a: 0.86;
+  --lg-glass-edge: rgb(200 210 255 / 0.14);
+  --lg-glass-top: rgb(225 232 255 / 0.16);
+  --lg-lift-1: 0 2px 6px rgb(0 0 0 / 0.4), 0 40px 80px -20px rgb(0 0 0 / 0.6);
+  --lg-lift-2: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 32px -10px rgb(0 0 0 / 0.55);
   --lg-surface: #141417;
   --lg-surface-2: #1a1a1f;
   --lg-surface-3: #23232a;
@@ -76,7 +107,7 @@
   --lg-dot: #26262e;
   --lg-hair: #24242b;
   --lg-hair-strong: #33333c;
-  --lg-node-edge: #6a6a78;
+  --lg-node-edge: #787888;
   --lg-edge-idle: #71717f;
   --lg-text: #f2f2f5;
   --lg-muted: #a0a0ac;

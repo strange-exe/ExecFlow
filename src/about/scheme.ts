@@ -9,7 +9,7 @@ export type Scheme = "light" | "dark";
 export const ABOUT_SCHEME_KEY = "codeeditor:about-scheme";
 
 /** The page's ground per scheme (about-tokens.css --lg-ground), for the browser's toolbar colour. */
-export const GROUND: Readonly<Record<Scheme, string>> = { light: "#f4f4f6", dark: "#0c0c0e" };
+export const GROUND: Readonly<Record<Scheme, string>> = { light: "#f4f5fa", dark: "#0b0c11" };
 
 export function otherScheme(s: Scheme): Scheme {
   return s === "dark" ? "light" : "dark";

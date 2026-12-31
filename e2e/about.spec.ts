@@ -1001,7 +1001,7 @@ test.describe("the hero stage", () => {
     expect(await ground()).not.toBe(light);
     expect(await page.evaluate(() => localStorage.getItem("codeeditor:about-scheme"))).toBe("dark");
     expect(await page.evaluate(() => localStorage.getItem("codeeditor:theme-paint")), "the editor's theme is untouched").toBeNull();
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#0c0c0e");
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#0b0c11");
     // Remembered: the device still says light, the page opens dark (about-boot.js, before the first paint).
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
