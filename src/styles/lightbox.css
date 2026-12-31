@@ -108,7 +108,7 @@ body:has(> .workbench)::after {
     margin-bottom: var(--pane-gap);
     border: 1px solid var(--glass-edge);
     border-radius: var(--r-bar);
-    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-2);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
   /* The rail and the file list are one pane (no seam between them but a hairline), then a gap: the
      splitter's column, which keeps its drag target. */
@@ -119,13 +119,13 @@ body:has(> .workbench)::after {
     border: 1px solid var(--glass-edge);
     border-right: 0;
     border-radius: var(--r-pane) 0 0 var(--r-pane);
-    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-1);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
   .main > .sidebar {
     border: 1px solid var(--glass-edge);
     border-left: 0;
     border-radius: 0 var(--r-pane) var(--r-pane) 0;
-    box-shadow: inset 0 1px 0 var(--glass-top), inset 1px 0 0 var(--glass-edge), var(--lift-1);
+    box-shadow: inset 0 1px 0 var(--glass-top), inset 1px 0 0 var(--glass-edge);
     overflow: clip;
   }
   .workbench[data-sidebar="hidden"] .main > .rail { border-right: 1px solid var(--glass-edge); border-radius: var(--r-pane); }
@@ -142,7 +142,7 @@ body:has(> .workbench)::after {
     grid-column: 1 / -1;
     border: 1px solid var(--glass-edge);
     border-radius: var(--r-pane);
-    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-1);
+    box-shadow: inset 0 1px 0 var(--glass-top);
     pointer-events: none;
   }
   /* The pane's contents over its glass (positioned, no z-index: their order stays the DOM's). */
@@ -159,12 +159,11 @@ body:has(> .workbench)::after {
 /* ------------------------------------------------------------------ 1100 px and wider: the chart is a pane of its own */
 @media (min-width: 1100px) {
   .center, .editor-area, .center > .panel { background: transparent; }
-  .workbench > .topbar { box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-2); }
   .workbench[data-open="true"] .chart-board {
     background: var(--glass-1);
     border: 1px solid var(--glass-edge);
     border-radius: var(--r-pane);
-    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-1);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
   .chart-board .fc-toolbar { border-radius: var(--r-pane) var(--r-pane) 0 0; }
   /* The board splitter is the gap between the two panes: the ground shows; its grip stays. */
@@ -173,7 +172,7 @@ body:has(> .workbench)::after {
     margin-top: var(--pane-gap);
     border: 1px solid var(--glass-edge);
     border-radius: var(--r-bar);
-    box-shadow: inset 0 1px 0 var(--glass-top), var(--lift-2);
+    box-shadow: inset 0 1px 0 var(--glass-top);
   }
   /* The status bar's words are interface text (the position stays in mono, tabular). */
   .workbench > .statusbar { font-family: var(--font-ui); }
