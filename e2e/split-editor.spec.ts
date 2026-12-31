@@ -95,13 +95,19 @@ test.describe("the split editor", () => {
     const sep = divider(page);
     await expect(sep).toHaveAttribute("aria-orientation", "vertical");
     await expect(sep).toHaveAttribute("aria-valuenow", "50");
-    const least = Number(await sep.getAttribute("aria-valuemin"));
-    expect(least).toBeGreaterThan(0);
     await sep.focus();
     await page.keyboard.press("ArrowRight");
     await expect(sep).toHaveAttribute("aria-valuenow", "52");
+    // Home goes to the least the divider allows. That least follows the code area's width, which
+    // can still be growing while the flowchart's board closes (CI run 52918018429 read 46 here, then
+    // the divider settled at 23), so it is read with the value, never once beforehand.
     await page.keyboard.press("Home");
-    await expect(sep).toHaveAttribute("aria-valuenow", String(least));
+    await expect
+      .poll(async () => {
+        const [now, least] = await Promise.all([sep.getAttribute("aria-valuenow"), sep.getAttribute("aria-valuemin")]);
+        return Number(least) > 0 && now === least;
+      })
+      .toBe(true);
     // No pane gets narrower than 260 px at its least.
     expect((await pane(page, 1).boundingBox())!.width).toBeGreaterThanOrEqual(259);
     await page.keyboard.press("Enter");
