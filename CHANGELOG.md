@@ -6,6 +6,31 @@ Every change to ExecFlow (CodeEditor before 0.16.0) that reached the site, newes
 
 This file is written from `src/about/changelog.ts` by `node scripts/write-changelog.mjs`: edit the data, not this file.
 
+## [0.39.0] - 2027-01-01
+
+The Lightbox editor, a new About page, and runs shown as their stages
+
+### Added
+
+- The flowchart's key names the dashed ring round the box at your cursor.
+
+### Changed
+
+- The editor's new look, the Lightbox: the top bar, files, code, output and chart sit as panes of the theme's own colour over two soft lights. No theme loses contrast for it: a theme that would, and Reduce transparency, get solid panes.
+- The run header shows a run as its stages, such as Compiled 480 ms > Ran 4 ms > Exit 0, with peak memory beside the file name. A failed build names its stage and its number of errors.
+- A new About page: the headline beside a live editor, soft light behind layered panels, and a line that follows the page down to an End. Its video shows the new editor.
+- Run and Stop are one width, so the buttons after Run no longer move when a run starts.
+
+### Fixed
+
+- Stop, Ctrl+C and the time limits no longer get lost now and then in a Python run, or in the Python console, which then lost its names.
+- A variable name over 300 characters no longer turns off the values for a whole C or C++ file.
+- A C or C++ run with steps whose program had to start again never mixes the first try's steps into its trace.
+- An open menu stays open when a slow file open finishes.
+- Compare with synced checks a file's size before downloading it, and refuses one over 1 MB.
+- Screen readers hear each control's visible words in its name: the Problems and Output counts, the command palette and the file badges.
+- On phones, the floating Run no longer covers the last links of an empty editor.
+
 ## [0.38.0] - 2026-12-23
 
 Learner and Developer profiles, steps and values for C and C++, practice checks, and memory after a run

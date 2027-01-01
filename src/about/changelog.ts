@@ -20,6 +20,25 @@ export interface Release {
 
 export const CHANGELOG: readonly Release[] = [
   {
+    version: "0.39.0",
+    date: "2027-01-01",
+    title: "The Lightbox editor, a new About page, and runs shown as their stages",
+    items: [
+      { kind: "added", text: "The flowchart's key names the dashed ring round the box at your cursor." },
+      { kind: "changed", text: "The editor's new look, the Lightbox: the top bar, files, code, output and chart sit as panes of the theme's own colour over two soft lights. No theme loses contrast for it: a theme that would, and Reduce transparency, get solid panes." },
+      { kind: "changed", text: "The run header shows a run as its stages, such as Compiled 480 ms > Ran 4 ms > Exit 0, with peak memory beside the file name. A failed build names its stage and its number of errors." },
+      { kind: "changed", text: "A new About page: the headline beside a live editor, soft light behind layered panels, and a line that follows the page down to an End. Its video shows the new editor." },
+      { kind: "changed", text: "Run and Stop are one width, so the buttons after Run no longer move when a run starts." },
+      { kind: "fixed", text: "Stop, Ctrl+C and the time limits no longer get lost now and then in a Python run, or in the Python console, which then lost its names." },
+      { kind: "fixed", text: "A variable name over 300 characters no longer turns off the values for a whole C or C++ file." },
+      { kind: "fixed", text: "A C or C++ run with steps whose program had to start again never mixes the first try's steps into its trace." },
+      { kind: "fixed", text: "An open menu stays open when a slow file open finishes." },
+      { kind: "fixed", text: "Compare with synced checks a file's size before downloading it, and refuses one over 1 MB." },
+      { kind: "fixed", text: "Screen readers hear each control's visible words in its name: the Problems and Output counts, the command palette and the file badges." },
+      { kind: "fixed", text: "On phones, the floating Run no longer covers the last links of an empty editor." },
+    ],
+  },
+  {
     version: "0.38.0",
     date: "2026-12-23",
     title: "Learner and Developer profiles, steps and values for C and C++, practice checks, and memory after a run",

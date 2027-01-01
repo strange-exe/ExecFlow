@@ -211,11 +211,10 @@ is not queried: its terms limit its offerings to Microsoft's own products and it
 ## Continuous integration
 
 GitHub Actions (`.github/workflows/ci.yml`) checks every push to `main` and every pull request.
-One job runs `npm ci --ignore-scripts`, the type check, the unit tests and `npm run build`; when
-it passes, the end-to-end suite runs in Chromium, Firefox and WebKit: one job for Chromium,
-Firefox as two shards (`--shard=1/2` and `2/2`) and WebKit as three (`--shard=1/3` to `3/3`) to stay
-under the 60-minute job limit (the Chromium job also runs the typing-speed test, with one worker as
-every CI job). The
+One job runs `npm ci --ignore-scripts`, the type check, the unit tests and `npm run build`; beside
+it, the end-to-end suite runs in Chromium, Firefox and WebKit, each engine as three shards
+(`--shard=1/3` to `3/3`) so that every job stays well under the 60-minute limit (one Chromium shard
+also runs the typing-speed test; every CI job uses one worker). The
 downloads in `node_modules/.cache/` are kept between runs, and a failed end-to-end job keeps its
 `test-results/` folder as an artifact for 7 days. CI doesn't hold back deploys: Cloudflare Pages
 builds every push to `main` on its own.
