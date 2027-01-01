@@ -15,11 +15,10 @@
 // The compiler tests are skipped locally when the pack or the grammars are missing, as in
 // cpp-steps.test.ts, and fail in CI.
 import { describe, expect, it } from "vitest";
-import { EXAMPLES as PAGE_EXAMPLES } from "../pages/examples";
-import { EXAMPLES as UI_EXAMPLES } from "../ui/examples";
 import { withPack } from "../flowchart/fixtures/harness";
 import type { RunTrace } from "../core/types";
-import { build, example, exampleStdin, rewrite, runWasm, withClang } from "./__fixtures__/clang-node";
+import { build, rewrite, runWasm, withClang } from "./__fixtures__/clang-node";
+import { EXAMPLE_PROGRAMS, part } from "./__fixtures__/cpp-examples";
 import { STEPS_PRELUDE, stepsPrelude, type StepsUnit } from "./cpp-steps-rewrite";
 import { readStepsTrace, STEPS_BYTES } from "./cpp-steps-trace";
 import { checkValuesMap, KIND, MAX_SLOTS, NOT_SET, readValues, VALUES_BYTES, VALUES_HEAD, valueText, type StepsValues } from "./cpp-steps-values";
@@ -536,13 +535,6 @@ function oracle(p: Prog, stdout: string, trace: RunTrace): { values: number; fai
 
 // ---------------------------------------------------------------- values off
 
-const EXAMPLE_PROGRAMS = [
-  ...Object.entries(PAGE_EXAMPLES)
-    .filter(([, e]) => /\.(c|cpp)$/.test(e.name))
-    .map(([id, e]) => ({ id, name: e.name, text: example(id + (e.name.endsWith(".cpp") ? ".cpp" : ".c")), stdin: exampleStdin(id) })),
-  ...UI_EXAMPLES.filter((e) => /\.(c|cpp)$/.test(e.name)).map((e) => ({ id: `new:${e.name}`, name: e.name, text: e.code, stdin: e.input.join("\n") })),
-];
-
 describe("values off: a run with steps is what it was", () => {
   it("the prelude without values is the steps prelude, with no decl import", () => {
     expect(stepsPrelude(false)).toBe(STEPS_PRELUDE);
@@ -936,26 +928,16 @@ int main() {
     for (let d = 0; d < v.deltas.length; d += 3) expect(v.deltas[d]).toBeLessThan(v.cut!);
   }, 120_000);
 
-  withCompiler("every C and C++ example that builds builds with values, and prints the same unless it has a mistake that reads memory nobody set", async () => {
-    let built = 0;
-    const differ: string[] = [];
-    for (const p of EXAMPLE_PROGRAMS) {
-      const plain = await build({ files: [[p.name, p.text]] });
-      if (!plain.ok) continue; // a mistake on purpose: Run shows it
-      built++;
-      const b = await build({ files: [[p.name, p.text]], steps: true, values: true });
-      expect(b.ok, `${p.id}\n${b.text}`).toBe(true);
-      const x = runWasm(plain.wasm!, p.stdin);
-      const y = runWasm(b.wasm!, p.stdin, b.steps);
-      if (y.stdout !== x.stdout || y.exit !== x.exit || y.crash !== x.crash) differ.push(p.id);
-      expect(y.trace?.values, p.id).toBeDefined();
-      for (const t of y.trace!.values!.texts) expect(ascii(t), `${p.id}: ${t}`).toBe(true);
-    }
-    expect(built).toBeGreaterThan(25);
-    // The one that differs is the guide's "forgot the &" mistake: scanf("%d", age) with age never
-    // set, which is why the control says a program with a mistake may print something else.
-    expect(differ).toEqual(["c-amp"]);
-  }, 900_000);
+  // Every example builds with values and prints the same (but the guide's c-amp mistake):
+  // cpp-steps-values-examples-*.test.ts (__fixtures__/cpp-examples.ts), in parts vitest runs side by side.
+  it("the every-example checks' parts take each example exactly once, the guide's c-amp among them", () => {
+    const ids = EXAMPLE_PROGRAMS.map((p) => p.id);
+    expect(ids.length).toBeGreaterThan(40);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("c-amp");
+    const parts = [1, 2].flatMap((n) => part(EXAMPLE_PROGRAMS, n, 2).map((p) => p.id));
+    expect([...parts].sort()).toEqual([...ids].sort());
+  });
 });
 
 describe("values: the oracle (recorded values equal what the program prints at the same points)", () => {

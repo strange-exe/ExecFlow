@@ -5,7 +5,8 @@
 //   - The rewrite: no newline added, the original text recoverable from the column map, the codes
 //     the charts' own, exact output on small files, and what is left untraced.
 //   - Compiled: every C/C++ example on the guide pages and in "New from example" builds with steps
-//     and prints exactly what its plain build prints; the trace maps onto its chart.
+//     and prints exactly what its plain build prints (cpp-steps-examples-*.test.ts, in parts); the
+//     18 chart examples' traces map onto their charts.
 //   - The hard cases (one program each, expected lines written from the program text), a program in
 //     several files, an exception, a crash, the 50,000-event cap and a program that calls the trace
 //     imports itself with garbage.
@@ -14,12 +15,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { EXAMPLES as PAGE_EXAMPLES } from "../pages/examples";
-import { EXAMPLES as UI_EXAMPLES } from "../ui/examples";
 import { chartFile, ok, withPack } from "../flowchart/fixtures/harness";
 import { traceChart } from "../flowchart/trace";
 import type { RunTrace } from "../core/types";
-import { build, example, exampleStdin, INIT_SOURCE, LINK_FLAGS, linesByCall, langOf, rewrite, runWasm, withClang } from "./__fixtures__/clang-node";
+import { build, INIT_SOURCE, LINK_FLAGS, linesByCall, langOf, rewrite, runWasm, withClang } from "./__fixtures__/clang-node";
+import { CHART18, EXAMPLE_PROGRAMS as PROGRAMS } from "./__fixtures__/cpp-examples";
 import { PROGRAM_MEMORY_BYTES } from "./clang-protocol";
 import { DEFAULT_BUILD } from "./cpp-build";
 import { mapColumn, type StepsUnit } from "./cpp-steps-rewrite";
@@ -28,25 +28,6 @@ import { checkTrace, MAX_TRACE_CALLS, TRACE_STEPS } from "./run-trace";
 const withGrammars = withPack ? it : it.skip;
 const withCompiler = withClang ? it : it.skip;
 
-interface Program {
-  id: string;
-  name: string;
-  text: string;
-  stdin: string;
-  /** The chart the guide page draws (pages only). */
-  chart?: string;
-}
-
-const PROGRAMS: Program[] = [
-  ...Object.entries(PAGE_EXAMPLES)
-    .filter(([, e]) => /\.(c|cpp)$/.test(e.name))
-    .map(([id, e]) => ({ id, name: e.name, text: example(id + (e.name.endsWith(".cpp") ? ".cpp" : ".c")), stdin: exampleStdin(id), ...(e.chart ? { chart: e.chart } : {}) })),
-  ...UI_EXAMPLES.filter((e) => /\.(c|cpp)$/.test(e.name)).map((e) => ({ id: `new:${e.name}`, name: e.name, text: e.code, stdin: e.input.join("\n") })),
-];
-
-/** The guide pages' 18 C and C++ flowchart examples (the design study's list). */
-const CHART18 = ["fc-ifelse", "fc-nested", "fe-largest-c", "fe-fact-c", "fe-fib-c", "fe-reverse-c", "lp-for-c", "lp-while-c", "lp-do-c", "lp-nested-c", "lp-jump-c",
-  "ie-if-c", "ie-ifelse-c", "ie-ladder-c", "ie-nested-c", "ie-switch-c", "ie-fall-c", "ie-dangling-c"];
 
 /** The original file back from the rewrite: every inserted piece taken out, line by line. */
 function unrewrite(unit: StepsUnit): string {
@@ -202,23 +183,8 @@ describe("run with steps: compiled and run", () => {
     }
   }, 600_000);
 
-  withCompiler("every other C and C++ example that builds also builds with steps and prints the same", async () => {
-    let built = 0;
-    for (const p of PROGRAMS.filter((x) => !CHART18.includes(x.id))) {
-      const plain = await build({ files: [[p.name, p.text]] });
-      if (!plain.ok) continue; // a mistake on purpose (c-semicolon, c-undeclared, ...): Run shows it, steps never start
-      built++;
-      const traced = await build({ files: [[p.name, p.text]], steps: true });
-      expect(traced.ok, `${p.id}\n${traced.text}`).toBe(true);
-      const a = runWasm(plain.wasm!, p.stdin);
-      const b = runWasm(traced.wasm!, p.stdin, traced.steps);
-      expect(b.stdout, p.id).toBe(a.stdout);
-      expect(b.exit, p.id).toBe(a.exit);
-      expect(b.crash, p.id).toBe(a.crash);
-      expect(b.trace, p.id).toBeDefined();
-    }
-    expect(built).toBeGreaterThan(25);
-  }, 900_000);
+  // Every other C and C++ example builds with steps and prints the same: cpp-steps-examples-*.test.ts
+  // (__fixtures__/cpp-examples.ts), in parts that vitest runs side by side.
 });
 
 const C = (body: string) => `#include <stdio.h>\n${body}`;
