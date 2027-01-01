@@ -46,7 +46,10 @@ def __ce_configure(config_json):
     Runs once per interpreter, before any user code."""
     _config.update(json.loads(config_json))
     _STDIN.update(encoding=sys.stdin.encoding, errors=sys.stdin.errors, line_buffering=sys.stdin.line_buffering)
-    time.sleep = _interruptible(time.sleep)
+    # Where Pyodide can switch stacks (a console input in Chrome and Firefox) its time.sleep is a
+    # wait on the event loop, not the real one: Stop then found the event loop's code running, not
+    # the program's. The real one (its __wrapped__) waits in place, as the slices above expect.
+    time.sleep = _interruptible(getattr(time.sleep, "__wrapped__", time.sleep))
 
 
 def _fresh_stdin():

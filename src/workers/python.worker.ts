@@ -16,6 +16,7 @@ import type { BootSource, FromPython, Stream, ToPython } from "../runner/protoco
 import { fromPythonJson } from "../runner/python-diagnostics";
 import { DownloadError, downloadRuntime, failureWords, missingFiles, PYTHON_CACHE, RUNTIME_FILES, serveFromCache, type CheckedFiles, type DownloadProgress } from "../runner/python-download";
 import { collectWritten, prepareRunFiles, writeWorkspace, type FsLike } from "../runner/python-files";
+import { interruptBuffer } from "../runner/interrupt-flag";
 import { CONSOLE_PY } from "../runner/python-console-helper";
 import { RUNNER_PY } from "../runner/python-helper";
 import { canonicalName, importIndex, missingPackages, packageClosure, PYTHON_PACKAGES, type LockFile } from "../runner/python-packages";
@@ -292,7 +293,8 @@ async function setUp(py: PyodideAPI, source: BootSource, interrupt: SharedArrayB
 
   if (interrupt) {
     interruptFlag = new Uint8Array(interrupt);
-    py.setInterruptBuffer(interruptFlag);
+    // Not the shared array itself: Pyodide's read-then-clear of it loses a Stop (interrupt-flag.ts).
+    py.setInterruptBuffer(interruptBuffer(interruptFlag));
   }
   py.runPython(RUNNER_PY);
   const fn = (name: string) => py.globals.get(name);
@@ -302,7 +304,11 @@ async function setUp(py: PyodideAPI, source: BootSource, interrupt: SharedArrayB
   let session: Runtime["console"] = null;
   if (consoleMode) {
     py.runPython(CONSOLE_PY);
-    fn("__cc_configure")();
+    // An interrupt that finds the event loop's code running, not the input's, is put back for the
+    // next poll (python-console-helper.ts, _cc_sigint). Without the flag there are no interrupts.
+    fn("__cc_configure")((signal: number) => {
+      if (interruptFlag) Atomics.store(interruptFlag, 0, signal);
+    });
     session = { push: fn("__cc_push"), runFile: fn("__cc_run_file") };
   }
   limitFileStorage(py);
