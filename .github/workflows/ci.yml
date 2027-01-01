@@ -68,8 +68,10 @@ jobs:
 
   e2e:
     name: End-to-end (${{ matrix.label || matrix.browser }})
-    # A commit that doesn't build never takes the runners, and the check job has filled the cache.
-    needs: check
+    # Starts with the check job, not after it: waiting added its 2 to 3 minutes to every run. A
+    # commit that doesn't build fails here too, in the webServer's `npm run build`. When the runtimes
+    # cache below misses, each job downloads them itself (SHA-256 checked by the prebuild), and the
+    # first to finish saves them (the "Runtimes" step below, outside the webServer's time limit).
     runs-on: ubuntu-24.04 # pinned with the check job (above)
     # On the runners (one worker) the Chromium and Firefox test steps take 25 to 34 minutes. WebKit's
     # took 46.5 unsharded (run 40535415597), close to the 60-minute limit, so it runs split by file
@@ -77,23 +79,37 @@ jobs:
     # 40546811002 and 40566760719 (shard 1/2) were install stalls (41.0 and 38.6 minutes in the
     # browser install step), not slow tests: the install step has its own time limit below. Firefox
     # took 47.6 minutes in run 44280798838 and passed the 60-minute limit in run 44528226124 (0.36.0
-    # added the stepper and phone tests), so it runs in two shards.
+    # added the stepper and phone tests), so it ran in two shards. By December 2026 unsharded
+    # Chromium took 44 to 58 minutes (runs 51282185999 to 52928754400), the whole run's critical
+    # path and close to the limit, and Firefox's slower half took up to 40, so both now run in three
+    # shards like WebKit: each shard is about 20 to 25 minutes, and the run about half as long.
+    # Each shard still uses one worker, so no test runs beside another one.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           # The typing-speed test is its own project (playwright.config.ts) that depends on all three
-          # engines; here only Chromium is installed, so it runs with Chromium's tests and --no-deps.
-          # CI uses one worker, so it never runs next to another test.
+          # engines; here only Chromium is installed, so it runs with Chromium's tests and --no-deps,
+          # in whichever Chromium shard it falls.
           - browser: chromium
-            extra: --project=speed --no-deps
+            label: chromium 1/3
+            extra: --project=speed --no-deps --shard=1/3
+          - browser: chromium
+            label: chromium 2/3
+            extra: --project=speed --no-deps --shard=2/3
+          - browser: chromium
+            label: chromium 3/3
+            extra: --project=speed --no-deps --shard=3/3
           - browser: firefox
-            label: firefox 1/2
-            extra: --shard=1/2
+            label: firefox 1/3
+            extra: --shard=1/3
           - browser: firefox
-            label: firefox 2/2
-            extra: --shard=2/2
+            label: firefox 2/3
+            extra: --shard=2/3
+          - browser: firefox
+            label: firefox 3/3
+            extra: --shard=3/3
           - browser: webkit
             label: webkit 1/3
             extra: --shard=1/3
@@ -118,6 +134,13 @@ jobs:
         with:
           path: node_modules/.cache/
           key: runtimes-${{ hashFiles('node_modules/pyodide/package.json', 'src/runner/python-packages.ts', 'src/flowchart/pack.ts', 'scripts/fetch-*.mjs') }}
+
+      # The prebuild's copies and downloads (the C/C++ pack alone is about 145 MB), here and not in
+      # the webServer's `npm run build`, whose 3-minute start limit a cold download could pass. With
+      # the cache restored it only checks the files' SHA-256 (seconds); the build then finds them.
+      - name: Runtimes
+        timeout-minutes: 10
+        run: npm run prebuild
 
       # The browser itself comes from a cache when it can, so its download can't stall (it did in
       # runs 44528226124 and 44546211530: 5 jobs whose two tries both stalled). Playwright advises
