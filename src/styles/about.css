@@ -961,6 +961,11 @@ body.about {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+/* Body copy: no lone last word (where the browser can; the rest wrap as before). */
+.about p {
+  text-wrap: pretty;
 }
 
 /* The features as a graph: a spine with nodes hanging off ports. */
@@ -1039,27 +1044,77 @@ body.about {
 .lg-fnode:nth-child(even)::after {
   left: -63px;
 }
-.lg-motion .lg-fnode::after {
-  transition: transform 520ms var(--lg-spring);
+/* The run continues: each node lights once as the line's front reaches its port (graph.ts adds
+   .lit): the dot fills and pops, the connector draws out from the spine, and the card settles. The
+   card only moves, it never fades: its text reads at full contrast the whole time. The transitions
+   belong to the lit state, so a node takes its waiting state at once and only lighting is animated. */
+.lg-port-mark {
+  position: absolute;
+  top: 45px;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
 }
-.lg-motion .lg-fnode:nth-child(2)::after {
-  transition-delay: 200ms;
+.lg-motion .lg-fnode.lit::after {
+  transition: transform 420ms var(--lg-spring), background-color 160ms var(--lg-ease-out), box-shadow 160ms var(--lg-ease-out);
 }
-.lg-motion .lg-fnode:nth-child(3)::after {
-  transition-delay: 400ms;
+.lg-motion .lg-fnode:not(.lit)::after {
+  transform: scale(0.7);
+  background: var(--lg-surface);
+  box-shadow: 0 0 0 1px var(--lg-edge-idle);
 }
-.lg-motion .lg-fnode:nth-child(4)::after {
-  transition-delay: 600ms;
+.lg-motion .lg-fnode.lit::before {
+  transition: transform 300ms var(--lg-ease-out) 120ms;
 }
-.lg-motion .lg-tree.pending .lg-fnode::after {
-  transform: scale(0);
+.lg-motion .lg-fnode:nth-child(odd)::before {
+  transform-origin: right center;
 }
-.lg-port {
-  display: block;
-  margin-bottom: 10px;
-  font-family: var(--lg-mono);
-  font-size: 12px;
-  color: var(--lg-muted);
+.lg-motion .lg-fnode:nth-child(even)::before {
+  transform-origin: left center;
+}
+.lg-motion .lg-fnode:not(.lit)::before {
+  transform: scaleX(0);
+}
+.lg-motion .lg-fnode.lit .lg-card {
+  transition: transform 560ms var(--lg-ease-out) 180ms;
+}
+.lg-motion .lg-fnode:not(.lit) .lg-card {
+  transform: translateY(14px);
+}
+/* The card's own little diagram runs its edge as the card lands. */
+.lg-motion .lg-fnode .g-flow {
+  stroke-dasharray: 1;
+}
+.lg-motion .lg-fnode.lit .g-flow {
+  transition: stroke-dashoffset 520ms var(--lg-ease-out) 420ms;
+}
+.lg-motion .lg-fnode:not(.lit) .g-flow {
+  stroke-dashoffset: 1;
+}
+/* Where the browser has scroll timelines the spine follows the scroll: its front sits 35% up from
+   the window's bottom edge, the line graph.ts lights the nodes at. Elsewhere it grows once (above). */
+@supports (animation-timeline: view()) {
+  .lg-motion .lg-tree {
+    view-timeline: --lg-spine block;
+    view-timeline-inset: 0% 35%;
+  }
+  .lg-motion .lg-tree::before,
+  .lg-motion .lg-tree.pending::before {
+    transform: translateX(-1px);
+    transition: none;
+    animation: lg-spine 1s linear both;
+    animation-timeline: --lg-spine;
+    animation-range: entry 0% entry 100%;
+  }
+}
+@keyframes lg-spine {
+  from {
+    transform: translateX(-1px) scaleY(0);
+  }
+  to {
+    transform: translateX(-1px) scaleY(1);
+  }
 }
 .lg-card p {
   margin: 0;
@@ -2051,6 +2106,59 @@ body.about {
   justify-content: space-between;
   gap: 32px;
 }
+/* The page's last node: the line from the band's top edge runs into End, which takes the colour of
+   "where the program is now" and its count, as the hero's End does when the run finishes. */
+.lg-end {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: -96px;
+}
+.lg-end-line {
+  width: 2px;
+  height: 132px;
+  margin-left: 35px;
+  background: var(--lg-flow);
+  transform-origin: top center;
+}
+.lg-end-node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 34px;
+  border: 2px solid var(--lg-active);
+  border-radius: 17px;
+  background: var(--lg-node);
+  color: var(--lg-text);
+  font: 500 13px/1 var(--lg-mono);
+}
+.lg-end-count {
+  position: absolute;
+  top: -11px;
+  right: -14px;
+}
+.lg-motion .lg-closer:not(.pending) .lg-end-line {
+  transition: transform 520ms var(--lg-ease-out);
+}
+.lg-motion .lg-closer:not(.pending) .lg-end-node {
+  transition: border-color 200ms var(--lg-ease-out) 480ms;
+}
+.lg-motion .lg-closer:not(.pending) .lg-end-count {
+  transition: opacity 160ms var(--lg-ease-out) 560ms, transform 360ms var(--lg-spring) 560ms;
+}
+.lg-motion .lg-closer.pending .lg-end-line {
+  transform: scaleY(0);
+}
+.lg-motion .lg-closer.pending .lg-end-node {
+  border-color: var(--lg-node-edge);
+}
+.lg-motion .lg-closer.pending .lg-end-count {
+  opacity: 0;
+  transform: scale(0.6);
+}
 .lg-closer p {
   margin: 14px 0 0;
   font-size: 18px;
@@ -2133,6 +2241,10 @@ body.about {
   .lg-fnode:nth-child(even)::after {
     left: -35px;
     right: auto;
+  }
+  .lg-motion .lg-fnode:nth-child(odd)::before,
+  .lg-motion .lg-fnode:nth-child(even)::before {
+    transform-origin: left center;
   }
   .lg-mock-body {
     grid-template-columns: minmax(0, 1fr);
@@ -2314,6 +2426,12 @@ body.about {
   .lg-band {
     padding-block: 64px;
   }
+  .lg-end {
+    margin-top: -64px;
+  }
+  .lg-end-line {
+    height: 96px;
+  }
   .about h2 {
     font-size: 30px;
   }
@@ -2366,14 +2484,6 @@ body.about {
 
 /* ---------------------------------------------------------------- motion (none under reduced motion) */
 @media (prefers-reduced-motion: no-preference) {
-  /* Movement only: a faded section would put its text under the contrast minimum until it arrives. */
-  .will-reveal {
-    transform: translateY(16px);
-    transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .will-reveal.is-in {
-    transform: none;
-  }
   .release-chev {
     transition: transform 0.15s var(--lg-ease-out);
   }
@@ -2382,14 +2492,17 @@ body.about {
   .release-glyph {
     transition: transform 0.25s var(--lg-spring);
   }
-  .release-item:hover .release-tag[data-kind="added"] .release-glyph {
-    transform: rotate(90deg);
-  }
-  .release-item:hover .release-tag[data-kind="changed"] .release-glyph {
-    transform: translateX(2px);
-  }
-  .release-item:hover .release-tag[data-kind="fixed"] .release-glyph {
-    transform: scale(1.25);
+  /* Only where a pointer hovers: on touch a tap would leave the gesture stuck on. */
+  @media (hover: hover) and (pointer: fine) {
+    .release-item:hover .release-tag[data-kind="added"] .release-glyph {
+      transform: rotate(90deg);
+    }
+    .release-item:hover .release-tag[data-kind="changed"] .release-glyph {
+      transform: translateX(2px);
+    }
+    .release-item:hover .release-tag[data-kind="fixed"] .release-glyph {
+      transform: scale(1.25);
+    }
   }
   .release-tag {
     transition: box-shadow 0.2s var(--lg-ease-out);

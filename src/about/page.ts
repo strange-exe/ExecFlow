@@ -373,26 +373,6 @@ function renderCommits(): void {
   for (const a of document.querySelectorAll<HTMLElement>("[data-whats-new]")) a.textContent = `What's new in ${__APP_VERSION__.split(".").slice(0, 2).join(".")}`;
 }
 
-/** Secondary sections settle in as they arrive: they start readable (never from opacity 0) and nothing moves with reduced motion. */
-function reveals(): void {
-  // about.css moves them only under no-preference, so a change mid-visit needs nothing here.
-  if (reducedMotion.matches || !("IntersectionObserver" in window)) return;
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        e.target.classList.add("is-in");
-        io.unobserve(e.target);
-      }
-    },
-    { rootMargin: "0px 0px -10% 0px" },
-  );
-  for (const s of document.querySelectorAll("main > section:not(.about-hero)")) {
-    s.classList.add("will-reveal");
-    io.observe(s);
-  }
-}
-
 /**
  * The launch video plays like a hero video: muted and looping, while at least a third of it is on
  * screen. Its file is attached only when it first comes into view (some engines fetch a source even
@@ -497,6 +477,5 @@ initLivingGraph();
 renderCommits();
 renderChangelog();
 themePreview();
-reveals();
 video();
 keepShotOffline();

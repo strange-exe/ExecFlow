@@ -1235,3 +1235,89 @@ test("with the service worker in control, /about works offline after one visit, 
   await expect(page.locator("#app")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await context.setOffline(false);
 });
+
+// "The run continues" (2027-01-01): below the hero one idea carries down the page. The features'
+// spine follows the scroll, each node lights once as the line's front reaches it, and the closing
+// section's line runs into End. Nothing fades (text keeps its contrast), and with reduced motion
+// everything is at rest from the start.
+test.describe("the run continues down the page", () => {
+  test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+
+  const state = (page: import("@playwright/test").Page) =>
+    page.evaluate(() => {
+      const tree = document.getElementById("lg-tree")!;
+      const nodes = [...tree.querySelectorAll<HTMLElement>(".lg-fnode")];
+      return {
+        spine: new DOMMatrix(getComputedStyle(tree, "::before").transform).d,
+        lit: nodes.map((n) => n.classList.contains("lit")),
+        cardShift: nodes.map((n) => new DOMMatrix(getComputedStyle(n.querySelector(".lg-card")!).transform).f),
+        cardOpacity: nodes.map((n) => getComputedStyle(n.querySelector(".lg-card")!).opacity),
+        scrollTimeline: CSS.supports("animation-timeline: view()"),
+      };
+    });
+  const scrollToTree = (page: import("@playwright/test").Page, offset: number) =>
+    page.evaluate((offset) => scrollTo(0, document.getElementById("lg-tree")!.getBoundingClientRect().top + scrollY + offset), offset);
+
+  test("the spine follows the scroll and each node lights once, in order; a card moves but never fades", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openIn(page, "/about", "light");
+    // Below the fold: nothing lit, the cards readable where they wait.
+    let s = await state(page);
+    expect(s.lit).toEqual([false, false, false, false]);
+    expect(s.cardOpacity).toEqual(["1", "1", "1", "1"]);
+    expect(s.cardShift.every((y) => y > 0), "each card waits a little low").toBe(true);
+
+    // The tree's top a third of the way up the window: the line has started, the first node is lit.
+    await scrollToTree(page, -450);
+    await expect.poll(async () => (await state(page)).lit).toEqual([true, false, false, false]);
+    s = await state(page);
+    if (s.scrollTimeline) {
+      expect(s.spine, "part of the spine is drawn").toBeGreaterThan(0.05);
+      expect(s.spine).toBeLessThan(0.6);
+    }
+    const part = s.spine;
+
+    // Further: the line is longer and every node it passed is lit; the first card has landed.
+    await scrollToTree(page, 150);
+    await expect.poll(async () => (await state(page)).lit).toEqual([true, true, true, true]);
+    await expect.poll(async () => (await state(page)).cardShift).toEqual([0, 0, 0, 0]);
+    await expect.poll(async () => (await state(page)).spine).toBe(1);
+    expect(part).toBeLessThanOrEqual(1);
+
+    // Back up: the line follows (where it can), but a node that lit stays lit.
+    await scrollToTree(page, -450);
+    await page.waitForTimeout(300);
+    s = await state(page);
+    expect(s.lit).toEqual([true, true, true, true]);
+    if (s.scrollTimeline) expect(s.spine).toBeLessThan(0.6);
+    // The numbered "node 01" labels are gone: the cards are not a sequence.
+    expect(await page.locator("#lg-tree").textContent()).not.toMatch(/node\s*0\d/);
+  });
+
+  test("with reduced motion the spine, the nodes and End are at rest from the start", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openIn(page, "/about", "light");
+    const s = await state(page);
+    expect(s.spine).toBe(1);
+    expect(s.cardShift).toEqual([0, 0, 0, 0]);
+    expect(await page.locator("#lg-closer").getAttribute("class")).not.toContain("pending");
+    expect(await page.locator("#lg-tree").evaluate((t) => t.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(await page.locator(".lg-end-line").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).d)).toBe(1);
+  });
+
+  test("the closing section's line runs into End once it arrives; the node is decoration", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openIn(page, "/about", "light");
+    const closer = page.locator("#lg-closer");
+    await expect(closer).toHaveClass(/pending/);
+    await expect(page.locator(".lg-end")).toHaveAttribute("aria-hidden", "true");
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(closer).not.toHaveClass(/pending/);
+    await expect.poll(() => page.locator(".lg-end-line").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).d)).toBe(1);
+    await expect.poll(() => page.locator(".lg-end-count").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    // End's outline is the "where the program is now" colour, 3:1 against the node it edges.
+    const [edge, ground] = await page.locator(".lg-end-node").evaluate((e) => [getComputedStyle(e).borderTopColor, getComputedStyle(e).backgroundColor]);
+    await expect.poll(() => page.locator(".lg-end-node").evaluate((e) => getComputedStyle(e).borderTopColor)).not.toBe("");
+    expect(edge).not.toBe(ground);
+  });
+});
