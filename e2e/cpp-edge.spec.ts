@@ -40,7 +40,9 @@ test.describe("a pack download that fails", () => {
 test("reloading in the middle of the pack download: it starts again by itself and completes", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
+  let asked = false;
   await page.route("**/clang/*/sysroot.tar.gz", async (route) => {
+    asked = true;
     await held;
     await route.continue().catch(() => {});
   });
@@ -49,8 +51,9 @@ test("reloading in the middle of the pack download: it starts again by itself an
   await openFromTree(page, "main.c");
   // Opening the C file starts the download (0.33.3).
   await expect(runtime(page)).toHaveAttribute("data-state", "downloading", { timeout: 30_000 });
-  // Let the other files arrive first.
-  await page.waitForTimeout(3000);
+  // Let the other files arrive first: the worker fetches the pack's files one by one and the sysroot
+  // is the manifest's last, so its request is made only once every other part is in Cache Storage.
+  await expect.poll(() => asked, { timeout: 60_000 }).toBe(true);
   await page.unroute("**/clang/*/sysroot.tar.gz");
   await reloadApp(page);
   release();
