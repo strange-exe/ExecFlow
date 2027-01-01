@@ -129,7 +129,6 @@
             <li class="lg-fnode">
               <div class="lg-card lg-glass">
                 <div>
-                  <span class="lg-port">node 01</span>
                   <h3>Runs on your own device</h3>
                   <p>Python runs through Pyodide as soon as you open a file; programs that ask for input wait for you to type it, and numpy and pandas download the first time you import them. C and C++ compile in the browser with clang built for WebAssembly, after a one-time download, with errors marked on their lines and explained in plain words. Nothing to install, and it keeps working offline.</p>
                 </div>
@@ -147,14 +146,13 @@
             <li class="lg-fnode">
               <div class="lg-card lg-glass">
                 <div>
-                  <span class="lg-port">node 02</span>
                   <h3>Share code as a link</h3>
                   <p>Send one file or a whole folder as a short link. The code can travel inside the link, so anyone can open it in ExecFlow with no account. Or link the file in your repository, or make a secret gist anyone with the link can open.</p>
                 </div>
                 <svg class="lg-glyph" viewBox="0 0 132 96" aria-hidden="true" focusable="false">
                   <rect class="g-box" x="4" y="10" width="62" height="76" rx="6" />
                   <path class="g-line" d="M14 28 H52 M22 44 H56 M22 58 H50 M22 72 H54" />
-                  <path class="g-flow" d="M70 48 H92" />
+                  <path class="g-flow" pathLength="1" d="M70 48 H92" />
                   <circle class="g-dot" cx="70" cy="48" r="4" />
                   <rect class="g-box" x="94" y="34" width="34" height="28" rx="14" />
                   <path class="g-line" d="M104 48 h14 M106 44 q-4 4 0 8 M116 44 q4 4 0 8" />
@@ -164,7 +162,6 @@
             <li class="lg-fnode">
               <div class="lg-card lg-glass">
                 <div>
-                  <span class="lg-port">node 03</span>
                   <h3>GitHub sync, if you want it</h3>
                   <p>Your files are kept in your browser first, and nothing leaves it unless you connect GitHub or share a link. Sign in with GitHub and your changes sync to your own private repository, each commit named after its files. <a href="/privacy">What ExecFlow keeps and sends</a></p>
                 </div>
@@ -174,7 +171,7 @@
                   <circle class="g-box" cx="56" cy="48" r="7" />
                   <circle class="g-box" cx="90" cy="48" r="7" />
                   <circle class="g-dot" cx="118" cy="48" r="7" />
-                  <path class="g-flow" d="M90 48 V22 H118 V41" />
+                  <path class="g-flow" pathLength="1" d="M90 48 V22 H118 V41" />
                   <text class="g-m" x="10" y="82">your repo</text>
                 </svg>
               </div>
@@ -182,7 +179,6 @@
             <li class="lg-fnode">
               <div class="lg-card lg-glass">
                 <div>
-                  <span class="lg-port">node 04</span>
                   <h3>40+ colour themes. Works on phones.</h3>
                   <p>Pick a look you can stare at for an hour. The same editor, flowchart included, works on a phone screen, with Run in reach of your thumb.</p>
                 </div>
@@ -193,7 +189,7 @@
                   <text class="g-t g-big" x="4" y="80">40+</text>
                   <rect class="g-box" x="88" y="4" width="40" height="88" rx="8" />
                   <rect class="g-line" x="98" y="20" width="20" height="10" rx="3" />
-                  <path class="g-flow" d="M108 30 V44" />
+                  <path class="g-flow" pathLength="1" d="M108 30 V44" />
                   <path class="g-line" d="M108 44 l9 8 -9 8 -9 -8z" />
                   <path class="g-dash" d="M108 60 V76" />
                 </svg>
@@ -297,10 +293,10 @@
             <figure class="about-shot">
               <picture>
                 <!-- AVIF first, WebP after; the dark pair follows the page's theme (page.ts shot()). -->
-                <source srcset="/media/about-flowchart-dark.709f1c66.avif" type="image/avif" media="(prefers-color-scheme: dark)" />
-                <source srcset="/media/about-flowchart-dark.8aa92354.webp" type="image/webp" media="(prefers-color-scheme: dark)" />
-                <source srcset="/media/about-flowchart-light.c24d432b.avif" type="image/avif" />
-                <img src="/media/about-flowchart-light.5baba884.webp" width="1200" height="900" alt="The ExecFlow window: a C program, and beside it the program's flowchart, with a loop and a decision." loading="lazy" decoding="async" />
+                <source srcset="/media/about-flowchart-dark.172b3bd8.avif" type="image/avif" media="(prefers-color-scheme: dark)" />
+                <source srcset="/media/about-flowchart-dark.5637433e.webp" type="image/webp" media="(prefers-color-scheme: dark)" />
+                <source srcset="/media/about-flowchart-light.0f520825.avif" type="image/avif" />
+                <img src="/media/about-flowchart-light.f2d7610d.webp" width="1200" height="900" alt="The ExecFlow window: a C program, and beside it the program's flowchart, with a loop and a decision." loading="lazy" decoding="async" />
               </picture>
             </figure>
           </div>
@@ -366,7 +362,11 @@
         </section>
 
         <section class="lg-band" aria-labelledby="close-title">
-          <div class="lg-closer">
+          <div class="lg-closer" id="lg-closer">
+            <div class="lg-end" aria-hidden="true">
+              <span class="lg-end-line"></span>
+              <span class="lg-end-node">End<span class="lg-badge lg-end-count">&#215;1</span></span>
+            </div>
             <div>
               <h2 id="close-title">Your next program already has a graph.</h2>
               <p>Free, in the browser, on your own device.</p>

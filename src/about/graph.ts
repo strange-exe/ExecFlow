@@ -1027,22 +1027,68 @@ function initHero(): void {
 }
 
 // ---------------------------------------------------------------- the features graph's spine
+/** How far up from the window's bottom edge the run's front sits (about.css: the spine's view-timeline-inset). */
+const FRONT = "-35%";
+
+/**
+ * The run continues down the page. The spine follows the scroll (about.css, where the browser has
+ * scroll timelines; elsewhere it grows once, when the tree arrives), and each node lights once as the
+ * front of the line reaches its port: the dot, then the connector, then the card settles. Once only:
+ * a node that lit stays lit. With reduced motion everything is at rest from the start.
+ */
 function initSpine(): void {
   const tree = document.getElementById("lg-tree");
   if (!tree) return;
+  const nodes = [...tree.querySelectorAll<HTMLElement>(".lg-fnode")];
   if (!motionOK() || !("IntersectionObserver" in window)) {
     tree.classList.remove("pending");
+    for (const n of nodes) n.classList.add("lit");
     return;
   }
-  const io = new IntersectionObserver(
+  const grow = new IntersectionObserver(
     (entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       tree.classList.remove("pending");
-      io.disconnect();
+      grow.disconnect();
     },
     { threshold: 0.15 },
   );
-  io.observe(tree);
+  grow.observe(tree);
+  const light = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        // Above the front too: a visit that starts further down the page finds the nodes it passed lit.
+        if (!e.isIntersecting && e.boundingClientRect.top > (e.rootBounds?.bottom ?? 0)) continue;
+        e.target.parentElement?.classList.add("lit");
+        light.unobserve(e.target);
+      }
+    },
+    { rootMargin: `0px 0px ${FRONT} 0px` },
+  );
+  for (const n of nodes) {
+    // A mark at the port's height: the node lights when the line's front is at its dot, not at its top.
+    const mark = document.createElement("span");
+    mark.className = "lg-port-mark";
+    mark.setAttribute("aria-hidden", "true");
+    n.append(mark);
+    light.observe(mark);
+  }
+}
+
+/** The page's last node: the line runs into End as the closing section arrives, once. */
+function initCloser(): void {
+  const closer = document.getElementById("lg-closer");
+  if (!closer || !motionOK() || !("IntersectionObserver" in window)) return;
+  closer.classList.add("pending");
+  const io = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      closer.classList.remove("pending");
+      io.disconnect();
+    },
+    { rootMargin: "0px 0px -20% 0px" },
+  );
+  io.observe(closer);
 }
 
 // ---------------------------------------------------------------- the editor drawing: the same chart, finished
@@ -1076,5 +1122,6 @@ export function initLivingGraph(): void {
   if (motionOK()) document.documentElement.classList.add("lg-motion");
   initHero();
   initSpine();
+  initCloser();
   initMock();
 }

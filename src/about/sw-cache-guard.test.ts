@@ -13,8 +13,8 @@ const answer = (path: string, type: string | null) => {
 
 describe("cacheOnlyTheFile (vite.config.ts runtimeCaching)", () => {
   it.each([
-    ["/media/about-flowchart-light.5baba884.webp", "image/webp"],
-    ["/media/about-flowchart-light.c24d432b.avif", "image/avif"],
+    ["/media/about-flowchart-light.f2d7610d.webp", "image/webp"],
+    ["/media/about-flowchart-light.0f520825.avif", "image/avif"],
     ["/assets/1a2b3c4d.js", "text/javascript; charset=utf-8"],
     ["/assets/1a2b3c4d.js", "application/javascript"],
     ["/flowchart/1/tree-sitter-c.wasm", "application/wasm"],
